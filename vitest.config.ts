@@ -8,12 +8,16 @@ export default defineConfig({
   // for graphql-yoga (two realms). Use the entry Node uses at runtime.
   resolve: { alias: [{ find: /^graphql$/, replacement: require.resolve("graphql") }] },
   test: {
-    include: [
-      "packages/**/test/**/*.test.ts",
-      "adapters/**/test/**/*.test.ts",
-      "apps/**/test/**/*.test.ts",
-      "test/**/*.test.ts",
-    ],
+    // VITEST_SCOPE=core (set by `make mutation`) runs only the core's own tests
+    include:
+      process.env.VITEST_SCOPE === "core"
+        ? ["packages/**/test/**/*.test.ts"]
+        : [
+            "packages/**/test/**/*.test.ts",
+            "adapters/**/test/**/*.test.ts",
+            "apps/**/test/**/*.test.ts",
+            "test/**/*.test.ts",
+          ],
     maxWorkers: 2,
     reporters: ["default", ["junit", { outputFile: "reports/junit-unit.xml" }]],
     coverage: {
@@ -22,6 +26,8 @@ export default defineConfig({
       exclude: ["**/test/**", "apps/browser-demo/**"],
       reporter: ["text-summary", "json-summary"],
       reportsDirectory: "coverage",
+      // L13 S8: core (domain + application) line coverage >= 90 %; `make ci` fails below it
+      thresholds: { "packages/{domain,application}/src/**": { lines: 90 } },
     },
   },
 });

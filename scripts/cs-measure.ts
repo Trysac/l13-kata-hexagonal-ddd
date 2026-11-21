@@ -2,6 +2,9 @@
 // split by implementation, and writes metrics/cs/<cs>.json.
 //   node scripts/cs-measure.ts --cs CS1 [--base main] [--head HEAD] [--tests-broken-hexagonal N]
 //     [--tests-broken-control N] [--ci-minutes M] [--attempts N] [--notes "..."]
+// The diff is `base...head` (from their merge base); the file records the SHAs both refs resolve
+// to, so a measurement reproduces after the change is merged (re-measure a merged CS with
+// --base <merge>^1 --head <merge>^2).
 // Implementation of a path: control = apps/control-layered; hexagonal = packages/domain,
 // packages/application, adapters, apps/server; shared = packages/shared (counted apart: both
 // implementations use it, ADR-0007); tests and tooling are counted apart too.
@@ -110,14 +113,18 @@ const block = (t: Tally) => ({
   files: t.files.sort(),
 });
 
+/** Short SHA a ref resolves to now: "main" or "HEAD" would not reproduce after the merge. */
+const resolve = (ref: string) =>
+  execFileSync("git", ["rev-parse", "--short", `${ref}^{commit}`], {
+    cwd: repoRoot,
+    encoding: "utf8",
+  }).trim();
+
 const result = {
   schema: "l13-cs-measure.v1",
   change: values.cs,
-  base: values.base,
-  head: execFileSync("git", ["rev-parse", "--short", values.head!], {
-    cwd: repoRoot,
-    encoding: "utf8",
-  }).trim(),
+  base: resolve(values.base!),
+  head: resolve(values.head!),
   hexagonal: {
     ...block(tally.hexagonal),
     tests: block(tests.hexagonal),

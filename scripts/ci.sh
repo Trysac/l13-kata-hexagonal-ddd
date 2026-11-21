@@ -1,6 +1,7 @@
 #!/bin/sh
 # Local quality gate (protocol §3.4): format, lint, types, dependency rules, unit/property/contract
-# tests with coverage, the KataJam acceptance suite against both implementations, security.
+# tests with coverage (core thresholds), README tables generated from metrics/, the KataJam
+# acceptance suite against both implementations, security.
 set -u
 START=$(date +%s)
 PNPM=${PNPM:-"npx -y pnpm@10.34.9"}
@@ -26,6 +27,7 @@ step types-demo node node_modules/typescript7/bin/tsc -p apps/browser-demo/tscon
 if [ -f .dependency-cruiser.cjs ]; then step deps $PNPM exec depcruise packages adapters apps --config .dependency-cruiser.cjs; fi
 if [ -f .dependency-cruiser.clean.cjs ]; then step deps-clean $PNPM exec depcruise packages adapters apps --config .dependency-cruiser.clean.cjs; fi
 step unit     $PNPM exec vitest run --coverage --passWithNoTests
+step readme-tables node scripts/readme-tables.ts --check
 step demo-build make --no-print-directory demo
 step conformance-control node scripts/conformance.ts --app control --suite all
 if [ -f apps/server/main.ts ]; then step conformance-hexagonal node scripts/conformance.ts --app hexagonal --suite all; fi

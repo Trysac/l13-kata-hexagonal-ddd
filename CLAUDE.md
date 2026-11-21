@@ -17,7 +17,8 @@ inside `done`. No secrets or client data in these files.
   (`.dependency-cruiser.cjs`). The control never imports the hexagonal code, nor vice versa;
   both may use `packages/shared` (technical platform only, ADR-0007).
 - The contract is the vendored spec; never edit `vendor/katajam-spec` by hand
-  (`node scripts/vendor-spec.ts` refreshes it from a tag).
+  (refresh it with a `git archive` of the pinned tag of the katajam-spec repository extracted over
+  `vendor/katajam-spec`, e.g. `git -C <spec clone> archive spec-v1.0.0 | tar -x -C vendor/katajam-spec`).
 - No Docker in this phase: PGlite (PostgreSQL in WASM) is the local database; real PostgreSQL,
   Testcontainers and Mailpit are in `odd/tasks/docker-phase.md`.
 - Ports `21300-21399` on 127.0.0.1 (server 21300, control 21310, demo 21320).
