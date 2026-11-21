@@ -1,6 +1,6 @@
 # Kata hexagonal + DDD — state
 
-Last update: 2026-11-20 (hexagonal core green on the base suite, PGlite and memory)
+Last update: 2026-11-20 (dependency rules in the gate; control cycle fixed)
 Phase: F1 — Layered control and hexagonal core passing the KataJam suite, CS1-CS5 measured
 
 ## Waiting on Miguel
@@ -10,7 +10,7 @@ Phase: F1 — Layered control and hexagonal core passing the KataJam suite, CS1-
 - none
 
 ## Next step
-- Dependency rules and the GraphQL adapter (odd/tasks/l13.md T7-T8).
+- GraphQL adapter (odd/tasks/l13.md T7).
 
 ## Blocks
 | Block | Content | Status | Verify |

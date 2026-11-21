@@ -23,6 +23,7 @@ step format   $PNPM exec prettier --check .
 step lint     $PNPM exec eslint .
 step types    node node_modules/typescript7/bin/tsc -p tsconfig.json
 if [ -f .dependency-cruiser.cjs ]; then step deps $PNPM exec depcruise packages adapters apps --config .dependency-cruiser.cjs; fi
+if [ -f .dependency-cruiser.clean.cjs ]; then step deps-clean $PNPM exec depcruise packages adapters apps --config .dependency-cruiser.clean.cjs; fi
 step unit     $PNPM exec vitest run --coverage --passWithNoTests
 step conformance-control node scripts/conformance.ts --app control --suite base
 if [ -f apps/server/main.ts ]; then step conformance-hexagonal node scripts/conformance.ts --app hexagonal --suite base; fi

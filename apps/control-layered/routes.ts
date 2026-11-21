@@ -270,7 +270,9 @@ export function registerRoutes(s: Services, c: Chassis<UserRow>): void {
 
   c.route("GET", "/api/v1/jams/:slug/leaderboard", {}, async (ctx) => ({
     status: 200,
-    body: await tx((t) => leaderboard(s, t, rc(ctx.traceparent), ctx.params.slug!)),
+    body: await tx(async (t) =>
+      leaderboard(t, await loadJam(s, t, rc(ctx.traceparent), ctx.params.slug!)),
+    ),
   }));
   c.route("GET", "/api/v1/participants/:participantId", {}, async (ctx) => {
     const u = await users.byId(s.db, ctx.params.participantId!);

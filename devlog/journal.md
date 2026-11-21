@@ -23,3 +23,12 @@
 - The hexagonal server passed 46/46 + prod-mode on PGlite and on memory with the same 345
   CloudEvents. One SQL bug (E103) and one wrong test (E104).
 - Domain tests: aggregate rules plus the spec's scoring properties ported (42 tests in total).
+
+## 2026-11-20 · T8 dependency rules
+
+- `.dependency-cruiser.cjs` (hexagonal names) and `.dependency-cruiser.clean.cjs` (Clean names)
+  both run in `make ci`. Each rule was probed with a planted violation (adapter to adapter,
+  domain to adapter, domain to npm, domain to Node); the first probe exposed E106.
+- First real finding for the comparison: the layered control had a service cycle
+  (jam-service <-> results-service, E105). The hexagonal core cannot form it: the use case
+  settles the phase consequences and the domain has no outward imports.

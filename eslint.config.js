@@ -12,6 +12,15 @@ export default tseslint.config(
     },
   },
   {
+    // CommonJS tool configs (dependency-cruiser)
+    files: ["**/*.cjs"],
+    languageOptions: {
+      sourceType: "commonjs",
+      globals: { module: "writable", require: "readonly" },
+    },
+    rules: { "@typescript-eslint/no-require-imports": "off" },
+  },
+  {
     // browser script of the static site (ES5, no bundler)
     files: ["site/assets/**/*.js"],
     languageOptions: {
