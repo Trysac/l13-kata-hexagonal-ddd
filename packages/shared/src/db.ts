@@ -106,6 +106,7 @@ export interface BallotsTable {
   weight: number;
   created_at: Ts;
   updated_at: Ts;
+  version: Generated<number>;
 }
 export interface BallotScoresTable {
   submission_id: string;

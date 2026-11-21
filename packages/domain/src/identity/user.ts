@@ -27,7 +27,11 @@ function assertJudgeType(role: Role, judgeType: JudgeType | undefined): void {
     throw new DomainError("validation-failed", "judgeType applies only to judges", "/judgeType");
 }
 
-export function newUser(id: string, handle: string, role: Role, judgeType?: JudgeType): User {
+/**
+ * A handle someone may claim: it matches the handle pattern and is no pseudonym (CS5). Checked
+ * before any lookup, so a pseudonym held by a deleted profile is never handed out (code review B1).
+ */
+export function assertClaimableHandle(handle: string): void {
   if (!HANDLE.test(handle)) throw new DomainError("validation-failed", "invalid handle", "/handle");
   if (handle.startsWith(PSEUDONYM_PREFIX))
     throw new DomainError(
@@ -35,6 +39,10 @@ export function newUser(id: string, handle: string, role: Role, judgeType?: Judg
       "handles starting with deleted- are reserved for pseudonyms",
       "/handle",
     );
+}
+
+export function newUser(id: string, handle: string, role: Role, judgeType?: JudgeType): User {
+  assertClaimableHandle(handle);
   assertJudgeType(role, judgeType);
   return {
     id,
@@ -45,15 +53,21 @@ export function newUser(id: string, handle: string, role: Role, judgeType?: Judg
   };
 }
 
-/** A demo identity is stable per (handle, role); a handle belongs to one role. */
-export function claimHandle(existing: User | null, role: Role, judgeType?: JudgeType): void {
+/**
+ * A demo identity is stable per (handle, role); a handle belongs to one role. The handle must be
+ * claimable whoever holds it, so a pseudonym is refused even when its deleted holder is found.
+ */
+export function claimHandle(
+  handle: string,
+  existing: User | null,
+  role: Role,
+  judgeType?: JudgeType,
+): void {
   assertJudgeType(role, judgeType);
-  if (existing && existing.role !== role) {
-    throw new DomainError(
-      "handle-taken",
-      `handle ${existing.handle} is used by a ${existing.role}`,
-    );
-  }
+  assertClaimableHandle(handle);
+  // the detail never echoes the handle: problem bodies can be stored (CS5, security review M2)
+  if (existing && existing.role !== role)
+    throw new DomainError("handle-taken", `the handle is used by a ${existing.role}`);
 }
 
 /** CS2: claiming a judge handle with another type retypes the judge; null when nothing changes. */

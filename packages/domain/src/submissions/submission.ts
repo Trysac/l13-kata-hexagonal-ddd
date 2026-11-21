@@ -98,6 +98,12 @@ export class Submission extends AggregateRoot {
     });
   }
 
+  /** Only members of the team may create or change its submission. */
+  static assertMayChange(team: Team, authorId: string): void {
+    if (!team.isMember(authorId))
+      throw new DomainError("not-team-member", "only team members may change the submission");
+  }
+
   private static check(
     jam: Jam,
     team: Team,
@@ -105,8 +111,7 @@ export class Submission extends AggregateRoot {
     decl: AiDisclosure | undefined,
     now: Temporal.Instant,
   ): boolean {
-    if (!team.isMember(authorId))
-      throw new DomainError("not-team-member", "only team members may change the submission");
+    Submission.assertMayChange(team, authorId);
     const late = jam.submissionLateness(now);
     jam.checkAiDeclaration(decl);
     return late;

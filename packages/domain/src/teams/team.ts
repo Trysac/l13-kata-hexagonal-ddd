@@ -75,11 +75,15 @@ export class Team extends AggregateRoot {
     return this.s.everMembers.has(participantId);
   }
 
+  /** Only the participant themself or the captain may add a participant to the team. */
+  assertMayAdd(actorId: string, participantId: string): void {
+    if (actorId !== participantId && actorId !== this.s.captainId)
+      throw new DomainError("forbidden", "only the participant or the captain may add a member");
+  }
+
   /** The participant themself or the captain adds a participant to the team. */
   join(jam: Jam, actor: User, participant: User, now: Temporal.Instant): void {
-    if (actor.id !== participant.id && actor.id !== this.s.captainId) {
-      throw new DomainError("forbidden", "only the participant or the captain may add a member");
-    }
+    this.assertMayAdd(actor.id, participant.id);
     if (participant.role !== "participant")
       throw new DomainError("forbidden", "only participants can be team members");
     jam.assertTeamsOpen();

@@ -5,16 +5,16 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import DataLoader from "dataloader";
-import { GraphQLError, NoSchemaIntrospectionCustomRule } from "graphql";
+import { getOperationAST, GraphQLError, NoSchemaIntrospectionCustomRule, parse } from "graphql";
 import { createSchema, createYoga, type Plugin } from "graphql-yoga";
 import type { Chassis, Ctx } from "#shared/chassis.ts";
 import { decodeCursor, encodeCursor, Problem, SPEC_DIR } from "#shared/http.ts";
 import type { User } from "#domain/identity/user.ts";
-import { DomainError } from "#domain/shared/domain.ts";
+import { DomainError, NotFoundError } from "#domain/shared/domain.ts";
 import type { UnitContext } from "#application/ports.ts";
 import type { UseCases } from "#application/usecases.ts";
 import type { SubmissionView, TeamView } from "#application/views.ts";
-import { costLimitRule, depthLimitRule, MAX_FIRST } from "./limits.ts";
+import { costLimitRule, depthLimitRule, MAX_FIRST, MAX_TOKENS } from "./limits.ts";
 
 const SDL = readFileSync(join(SPEC_DIR, "graphql", "katajam.graphql"), "utf8");
 
@@ -131,8 +131,7 @@ export function buildYoga(uc: UseCases, opts: { testMode: boolean }) {
             return true;
           } catch (e) {
             // no rating to withdraw is a false, a missing submission stays an error
-            if (e instanceof DomainError && e.code === "not-found" && /rating/.test(e.message))
-              return false;
+            if (e instanceof NotFoundError && e.subject === "rating") return false;
             throw e;
           }
         }),
@@ -172,6 +171,10 @@ export function buildYoga(uc: UseCases, opts: { testMode: boolean }) {
   };
 
   const limits: Plugin = {
+    // security review M1: the parser stops after MAX_TOKENS tokens
+    onParse({ setParseFn }) {
+      setParseFn((source, options) => parse(source, { ...options, maxTokens: MAX_TOKENS }));
+    },
     onValidate({ addValidationRule }) {
       addValidationRule(depthLimitRule);
       addValidationRule(costLimitRule);
@@ -197,6 +200,27 @@ export function buildYoga(uc: UseCases, opts: { testMode: boolean }) {
   });
 }
 
+/**
+ * Whether a GraphQL response may be stored under its Idempotency-Key (security review M2, code
+ * review m4): only mutations are, never a read (a query can select any shape, so a stored read
+ * could keep a deleted participant's handle) and never a lost optimistic race.
+ */
+export function storableResponse(raw: string, body: unknown): boolean {
+  let operation;
+  try {
+    const request = JSON.parse(raw) as { query?: unknown; operationName?: unknown };
+    if (typeof request.query !== "string") return false;
+    const document = parse(request.query, { maxTokens: MAX_TOKENS });
+    const name = typeof request.operationName === "string" ? request.operationName : null;
+    operation = getOperationAST(document, name);
+  } catch {
+    return false;
+  }
+  if (operation?.operation !== "mutation") return false;
+  const errors = (body as { errors?: { extensions?: { code?: unknown } }[] } | null)?.errors ?? [];
+  return !errors.some((e) => e.extensions?.code === "concurrent-modification");
+}
+
 /** Mounts POST /graphql on the chassis (same auth, request id, trace and Idempotency-Key handling as REST). */
 export function registerGraphql(
   chassis: Chassis<User>,
@@ -204,7 +228,9 @@ export function registerGraphql(
   opts: { testMode: boolean },
 ): void {
   const yoga = buildYoga(uc, opts);
-  chassis.route("POST", "/graphql", {}, async (ctx: Ctx<User>) => {
+  const storeResponse = (ctx: Ctx<User>, res: { body?: unknown }) =>
+    storableResponse(ctx.raw, res.body);
+  chassis.route("POST", "/graphql", { storeResponse }, async (ctx: Ctx<User>) => {
     const res = await yoga.fetch(
       "http://127.0.0.1/graphql",
       {

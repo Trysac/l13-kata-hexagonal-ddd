@@ -38,6 +38,15 @@ export class DomainError extends Error {
   }
 }
 
+/** A not-found rule error that names what was not found, so adapters never parse the message. */
+export class NotFoundError extends DomainError {
+  readonly subject: string;
+  constructor(subject: string) {
+    super("not-found", `${subject} not found`);
+    this.subject = subject;
+  }
+}
+
 export interface DomainEvent {
   /** Bounded context, as in the published language: jams, teams, submissions, evaluation, results. */
   context: string;

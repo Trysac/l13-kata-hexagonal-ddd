@@ -108,8 +108,12 @@ create table if not exists ballots (
   weight int not null,
   created_at timestamptz not null,
   updated_at timestamptz not null,
+  -- optimistic version of the hexagonal Ballot aggregate (the control leaves it at 1)
+  version int not null default 1,
   primary key (submission_id, rater_id)
 );
+-- data directories created before the ballot version existed
+alter table ballots add column if not exists version int not null default 1;
 
 create table if not exists ballot_scores (
   submission_id text not null,

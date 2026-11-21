@@ -2,13 +2,19 @@
 // ballots (I6) and the result sheet (I7, I8).
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import { claimHandle, deleteProfile, newUser, retype } from "#domain/identity/user.ts";
+import {
+  assertClaimableHandle,
+  claimHandle,
+  deleteProfile,
+  newUser,
+  retype,
+} from "#domain/identity/user.ts";
 import { Jam, type NewJam } from "#domain/jams/jam.ts";
 import { Team } from "#domain/teams/team.ts";
 import { Submission } from "#domain/submissions/submission.ts";
 import { Ballot, declareConflict } from "#domain/judging/ballot.ts";
 import { ResultSheet } from "#domain/results/result-sheet.ts";
-import { DomainError } from "#domain/shared/domain.ts";
+import { DomainError, NotFoundError } from "#domain/shared/domain.ts";
 
 const T0 = Temporal.Instant.from("2027-03-01T12:00:00Z");
 const at = (h: number, m = 0) => T0.add({ hours: h, minutes: m });
@@ -391,7 +397,7 @@ describe("Judge types (CS2)", () => {
     expect(guest.judgeType).toBe("guest");
     expect(ana.judgeType).toBeNull();
     expect(code(() => newUser("p9", "pia", "participant", "guest"))).toBe("validation-failed");
-    expect(code(() => claimHandle(null, "organizer", "staff"))).toBe("validation-failed");
+    expect(code(() => claimHandle("olga", null, "organizer", "staff"))).toBe("validation-failed");
   });
 
   it("claiming a judge handle with another type retypes the judge", () => {
@@ -643,5 +649,60 @@ describe("Participant deletion (CS5, I9)", () => {
     expect(team.isMember("p1")).toBe(true);
     expect(team.state.captainId).toBe("p1");
     expect(team.pullEvents()).toEqual([]);
+  });
+});
+
+describe("review fixes 2026-11-21", () => {
+  it("code-B1: a pseudonym is refused even when its deleted holder is found", () => {
+    const { user } = deleteProfile(ana, ana, "c5b3e039".repeat(8), at(1));
+    for (const role of ["participant", "judge"] as const)
+      expect(code(() => claimHandle(user.handle, user, role))).toBe("validation-failed");
+  });
+
+  it("code-B1: a claimable handle matches the pattern and is no pseudonym", () => {
+    expect(() => assertClaimableHandle("ana")).not.toThrow();
+    for (const handle of ["deleted-c5b3e039", "Bad Handle", "ab"]) {
+      const e = (() => {
+        try {
+          assertClaimableHandle(handle);
+        } catch (err) {
+          return err as DomainError;
+        }
+        return null;
+      })();
+      expect(e?.code).toBe("validation-failed");
+      expect(e?.pointer).toBe("/handle");
+    }
+  });
+
+  it("sec-M2: handle-taken does not echo the handle", () => {
+    try {
+      claimHandle(ana.handle, ana, "judge");
+      expect.unreachable();
+    } catch (e) {
+      expect((e as DomainError).code).toBe("handle-taken");
+      expect((e as DomainError).message).not.toContain(ana.handle);
+    }
+  });
+
+  it("arch-m5: only the participant or the captain may add a member (Team)", () => {
+    const { team } = runningJam();
+    expect(() => team.assertMayAdd(ana.id, ben.id)).not.toThrow(); // the captain
+    expect(() => team.assertMayAdd(ben.id, ben.id)).not.toThrow(); // the participant
+    expect(code(() => team.assertMayAdd(ben.id, "p3"))).toBe("forbidden");
+  });
+
+  it("arch-m5: only team members may change the submission (Submission)", () => {
+    const { team } = runningJam();
+    expect(() => Submission.assertMayChange(team, ana.id)).not.toThrow();
+    expect(code(() => Submission.assertMayChange(team, ben.id))).toBe("not-team-member");
+  });
+
+  it("code-n3: a not-found error names what was not found", () => {
+    const e = new NotFoundError("rating");
+    expect(e).toBeInstanceOf(DomainError);
+    expect(e.code).toBe("not-found");
+    expect(e.subject).toBe("rating");
+    expect(e.message).toBe("rating not found");
   });
 });

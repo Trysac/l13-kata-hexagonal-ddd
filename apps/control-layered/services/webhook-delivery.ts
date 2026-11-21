@@ -64,6 +64,7 @@ export async function sendPending(
   }
 }
 
+/** One POST, 5 s timeout; redirects are not followed (a 3xx counts as a failed attempt). */
 export async function httpPost(d: {
   url: string;
   headers: Record<string, string>;
@@ -73,6 +74,7 @@ export async function httpPost(d: {
     method: "POST",
     headers: d.headers,
     body: d.body,
+    redirect: "manual",
     signal: AbortSignal.timeout(5000),
   });
   return res.ok;
