@@ -47,3 +47,13 @@
   going lower needs screen-specific use cases (ADR-0005, revisable-por-miguel).
 - Cost of GraphQL on the core: 2 port methods, 1 page field, 2 use cases (submissionDetail,
   teamsByIds). The domain was not touched.
+
+## 2026-11-21 · T9 CS1 (AI usage criterion)
+
+- Delegated to one writer per CS (long-session backstop; also makes the effort per CS measurable).
+  CS1: 160,267 tokens, 33 tool uses, 7.0 min, 1 attempt to green on each side, 0 tests broken.
+- Measured (metrics/cs/cs1.json): hexagonal 6 files +38/-8 (contexts jams, submissions,
+  evaluation); control 3 files +25/-3 (jams, evaluation); shared schema 2 files +5.
+- Reading: the hexagonal change is spread over more files because the rule lives where its data
+  lives (Jam knows the criteria, Submission knows the AI use, Ballot asks both), and the SQL
+  adapter must map the new state; REST, GraphQL, memory and scoring needed nothing.

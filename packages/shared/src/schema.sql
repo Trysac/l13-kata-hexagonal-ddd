@@ -24,6 +24,9 @@ create table if not exists jams (
   grace_minutes int not null,
   min_ratings int not null,
   judge_weight int not null,
+  -- CS1: the aiUsageCriterion as declared (null when absent); ai-usage itself is in jam_criteria
+  ai_usage_enabled boolean,
+  ai_usage_weight int,
   starts_at timestamptz not null,
   submission_deadline timestamptz not null,
   judging_ends_at timestamptz not null,

@@ -24,6 +24,7 @@ export function jamView(jam: Jam, viewerId: string | null) {
     minRatings: s.minRatings,
     judgeWeight: s.judgeWeight,
     criteria: s.criteria.map((c) => ({ key: c.key, name: c.name, weight: c.weight })),
+    ...(s.aiUsageCriterion ? { aiUsageCriterion: { ...s.aiUsageCriterion } } : {}),
     schedule: jam.scheduleView(),
     createdAt: instant(s.createdAt),
   };

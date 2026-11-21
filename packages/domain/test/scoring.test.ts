@@ -212,3 +212,35 @@ describe("computeResults — properties", () => {
     );
   });
 });
+
+describe("computeResults — ai-usage only where rated (CS1 worked numbers)", () => {
+  const cs1 = [
+    { key: "fun", weight: 1 },
+    { key: "ai-usage", weight: 3 },
+  ];
+  const entries = computeResults(cs1, 1, [
+    {
+      id: "ai",
+      teamId: "t1",
+      teamName: "AI Team",
+      createdAt: 1,
+      ratings: [{ weight: 1, scores: { fun: 2, "ai-usage": 5 } }],
+    },
+    {
+      id: "plain",
+      teamId: "t2",
+      teamName: "Plain Team",
+      createdAt: 2,
+      ratings: [{ weight: 1, scores: { fun: 4 } }],
+    },
+  ]);
+
+  it("weighs ai-usage for the AI submission and the other criteria for the plain one", () => {
+    expect(entries.map((e) => [e.submissionId, e.rawScore, e.score])).toEqual([
+      ["ai", 4.25, 4.1458],
+      ["plain", 4, 4.1042],
+    ]);
+    expect(entries[0]!.criteria).toEqual({ fun: 2, "ai-usage": 5 });
+    expect(entries[1]!.criteria).toEqual({ fun: 4 });
+  });
+});

@@ -158,6 +158,10 @@ export class SqlStore implements UnitOfWork, EventLog {
         minRatings: j.min_ratings,
         judgeWeight: j.judge_weight,
         criteria: j.criteria,
+        aiUsageCriterion:
+          j.ai_usage_enabled === null || j.ai_usage_weight === null
+            ? null
+            : { enabled: j.ai_usage_enabled, weight: j.ai_usage_weight },
         schedule: {
           startsAt: inst(j.starts_at),
           submissionDeadline: inst(j.submission_deadline),
@@ -359,6 +363,8 @@ export class SqlStore implements UnitOfWork, EventLog {
                   grace_minutes: s.graceMinutes,
                   min_ratings: s.minRatings,
                   judge_weight: s.judgeWeight,
+                  ai_usage_enabled: s.aiUsageCriterion?.enabled ?? null,
+                  ai_usage_weight: s.aiUsageCriterion?.weight ?? null,
                   starts_at: date(s.schedule.startsAt),
                   submission_deadline: date(s.schedule.submissionDeadline),
                   judging_ends_at: date(s.schedule.judgingEndsAt),

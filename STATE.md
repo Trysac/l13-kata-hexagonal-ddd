@@ -1,6 +1,6 @@
 # Kata hexagonal + DDD — state
 
-Last update: 2026-11-20 (GraphQL adapter in; batch ports remove the N+1 for REST too)
+Last update: 2026-11-21 (CS1 applied and measured on both implementations)
 Phase: F1 — Layered control and hexagonal core passing the KataJam suite, CS1-CS5 measured
 
 ## Waiting on Miguel
@@ -10,7 +10,7 @@ Phase: F1 — Layered control and hexagonal core passing the KataJam suite, CS1-
 - none
 
 ## Next step
-- Change scenarios CS1-CS5 on both implementations, measured (odd/tasks/l13.md T9).
+- Change scenarios CS2-CS5 on both implementations, measured (odd/tasks/l13.md T9).
 
 ## Blocks
 | Block | Content | Status | Verify |

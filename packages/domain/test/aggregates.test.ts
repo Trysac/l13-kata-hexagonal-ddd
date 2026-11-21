@@ -309,3 +309,76 @@ describe("Ballot (I6) and results (I7, I8)", () => {
     expect(new DomainError("team-full", "x")).toBeInstanceOf(Error);
   });
 });
+
+describe("AI usage criterion (CS1)", () => {
+  const aiJam = { aiUsageCriterion: { enabled: true, weight: 3 } };
+
+  it("appends ai-usage with its weight after the declared criteria when enabled", () => {
+    const jam = Jam.schedule("x", "o", input(aiJam), T0);
+    expect(jam.state.criteria).toEqual([
+      { key: "fun", name: "Fun", weight: 2 },
+      { key: "art", name: "Art", weight: 1 },
+      { key: "ai-usage", name: "AI usage", weight: 3 },
+    ]);
+    expect(jam.state.aiUsageCriterion).toEqual({ enabled: true, weight: 3 });
+    const off = Jam.schedule(
+      "x",
+      "o",
+      input({ aiUsageCriterion: { enabled: false, weight: 3 } }),
+      T0,
+    );
+    expect(off.state.criteria.map((c) => c.key)).toEqual(["fun", "art"]);
+    expect(off.state.aiUsageCriterion).toEqual({ enabled: false, weight: 3 });
+    expect(Jam.schedule("x", "o", input(), T0).state.aiUsageCriterion).toBeNull();
+  });
+
+  it("reserves the key ai-usage", () => {
+    expect(
+      code(() =>
+        Jam.schedule(
+          "x",
+          "o",
+          input({ criteria: [{ key: "ai-usage", name: "S", weight: 1 }] }),
+          T0,
+        ),
+      ),
+    ).toBe("reserved-criterion-key");
+  });
+
+  it("requires ai-usage for AI submissions and forbids it for the others", () => {
+    const { jam, team } = runningJam(aiJam);
+    const ben2 = Team.form("t2", jam, ben, "Owls", at(26));
+    const aiSub = Submission.submit(
+      "s1",
+      jam,
+      team,
+      "p1",
+      content,
+      { used: true, tools: ["code assistant"] },
+      at(30),
+    );
+    const plain = Submission.submit("s2", jam, ben2, "p2", content, undefined, at(30));
+    jam.refresh(at(80));
+    jam.advance(org.id, "judging", at(80));
+    const ctx = (submission: Submission, t: Team) => ({
+      jam,
+      submission,
+      team: t,
+      rater: judge,
+      conflicted: false,
+    });
+    expect(code(() => Ballot.cast(ctx(aiSub, team), { fun: 4, art: 4 }, at(81)))).toBe(
+      "criteria-mismatch",
+    );
+    expect(
+      Ballot.cast(ctx(aiSub, team), { fun: 4, art: 4, "ai-usage": 5 }, at(81)).state.scores,
+    ).toEqual({ fun: 4, art: 4, "ai-usage": 5 });
+    expect(
+      code(() => Ballot.cast(ctx(plain, ben2), { fun: 4, art: 4, "ai-usage": 1 }, at(81))),
+    ).toBe("criteria-mismatch");
+    expect(Ballot.cast(ctx(plain, ben2), { fun: 4, art: 4 }, at(81)).state.scores).toEqual({
+      fun: 4,
+      art: 4,
+    });
+  });
+});

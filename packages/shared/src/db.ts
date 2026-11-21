@@ -29,6 +29,8 @@ export interface JamsTable {
   grace_minutes: number;
   min_ratings: number;
   judge_weight: number;
+  ai_usage_enabled: boolean | null;
+  ai_usage_weight: number | null;
   starts_at: Ts;
   submission_deadline: Ts;
   judging_ends_at: Ts;
