@@ -30,7 +30,9 @@ open items, in the order that unblocks the most.
 3. **First deploy of the browser demo** (after 1 and 2), with the command in
    [`docs/deploy.md`](../deploy.md); then add the custom domain in the Pages project.
    - Verify: open `https://kata-hexagonal-ddd.<PORTFOLIO_DOMAIN>/` and load the seed.
-4. **Set the repository Website field** once the demo is live.
+4. **Set the repository Website field** once the demo is live, put the link in both READMEs
+   and record the demo GIF there (the desktop app browser cannot register service workers, so the
+   GIF needs a normal browser window).
    ```bash
    gh repo edit Trysac/l13-kata-hexagonal-ddd --homepage https://kata-hexagonal-ddd.<PORTFOLIO_DOMAIN>
    ```

@@ -6,6 +6,9 @@ pinned in `kata.config.json` (`spec-v1.0.0`).
 ## [1.0.0] — 2026-11-21
 
 ### Added
+- Browser demo: a service worker adapter (`adapters/sw`) serves `/api/v1/*` of its origin from the
+  unchanged core on the memory store, seeded with one jam (36.6 KB gzip; PGlite exceeds the 4 MB
+  budget, ADR-0006).
 - Hexagonal + tactical DDD modular monolith: six KataJam contexts as modules; aggregates Jam,
   Team, Submission, Ballot, ResultSheet, WebhookSubscription and User with optimistic versions;
   domain property tests (ranking invariant to vote order, Bayesian bounds, CS4 time-zone shifts).

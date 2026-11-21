@@ -19,7 +19,14 @@ scenarios, change scenarios CS1-CS5) is vendored read-only from
 
 ## Browser demo
 
-_Demo link and GIF: to be added with the browser demo._
+The same domain and use cases run inside your browser tab: a service worker adapter
+(`adapters/sw`) answers `/api/v1/*` of its own origin from the core on the memory store, seeded
+with one jam. Nothing leaves the tab; a reload resets it. 36.6 KB gzip in total; the seed
+replays in about 1.2 s. Why memory and not PGlite: [ADR-0006](docs/adr/0006-pglite-instead-of-docker-postgres.md).
+
+Run it locally: `make demo` then `make demo-serve`, open `http://127.0.0.1:21320/`, sign in as a
+judge, open a submission and cast a rating. Requires Chrome/Edge 144+ or Firefox 139+ (Temporal).
+Public link and GIF: pending the deployment ([handoff checklist](docs/handoff/miguel-checklist.md)).
 
 ## Run it
 

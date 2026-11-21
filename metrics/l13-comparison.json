@@ -1,7 +1,7 @@
 {
   "schema": "l13-comparison.v1",
-  "commit": "ea7afb3",
-  "measuredAt": "2026-11-21T06:27:15Z",
+  "commit": "bb7fb47",
+  "measuredAt": "2026-11-21T06:42:29Z",
   "method": {
     "loc": "code lines = non-blank lines that are not only a comment (scripts/kata-metrics.ts, scc-like, not scc); tests excluded",
     "ceremony": "ports = application/src/ports.ts; mappers = X.rehydrate(...) blocks in adapters + static rehydrate and get state() in aggregates; views = application/src/views.ts (control: its *View functions); wiring = composition root main.ts",
@@ -40,20 +40,20 @@
         },
         "adapter-primary-sw": {
           "files": 1,
-          "loc": 450
+          "loc": 461
         },
         "composition": {
           "files": 1,
           "loc": 111
         },
         "composition-browser-demo": {
-          "files": 4,
-          "loc": 300
+          "files": 10,
+          "loc": 1232
         }
       },
       "total": {
-        "files": 28,
-        "loc": 4450
+        "files": 34,
+        "loc": 5393
       },
       "comparableWithControl": {
         "files": 21,
@@ -336,9 +336,9 @@
   ],
   "coverage": {
     "domain": 98.05,
-    "application": 87.55,
-    "core": 93.43,
-    "hexagonal": 89.94,
+    "application": 90.87,
+    "core": 94.89,
+    "hexagonal": 91.18,
     "control": 41.24
   },
   "dependencyRules": {
@@ -375,15 +375,15 @@
       "bytes": 1271,
       "coverSvgBytes": 555,
       "requestBytes": 0,
-      "p50Ms": 5.05,
-      "p95Ms": 7.834
+      "p50Ms": 8.085,
+      "p95Ms": 12.617
     },
     "graphql": {
       "requests": 1,
       "bytes": 415,
       "requestBytes": 242,
-      "p50Ms": 3.888,
-      "p95Ms": 6.479
+      "p50Ms": 7.513,
+      "p95Ms": 15.784
     }
   },
   "pending": [

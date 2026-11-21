@@ -43,7 +43,25 @@ PostgreSQL.
 
 ## Browser demo store
 
-To be completed with the demo measurements.
+The browser demo (`apps/browser-demo`, adapter `adapters/sw`) runs on the **memory store**, not
+PGlite. Measured with `make demo` (2026-11-21):
+
+- PGlite 0.5.17 needs about 5.4 MB gzip (3.7 MB brotli) for `pglite.wasm`, `pglite.data` and
+  `initdb.wasm` alone, over the sheet's 4 MB budget before any application code; static hosts
+  serve gzip.
+- The demo with the memory store weighs 36.6 KB gzip in total (`sw.js` 15.2 KB, seed 14.4 KB).
+- Replaying the full KataJam seed through the memory store takes about 26 s: every unit of work
+  deep-copies the whole state (`adapters/memory/memory-store.ts` `copy()`, outbox included), so
+  bulk loads grow quadratically. The demo seeds one jam (`tiny-worlds-2027`, 691 records, 300 of
+  its ratings) and replays it in 1.1-1.3 s in headless Chrome.
+- The domain and application needed no change to run in the browser; Node-only imports in the
+  technical platform (`node:crypto`) are replaced by a small shim at build time, tested against
+  Node's output. The domain requires the global `Temporal` (Chrome/Edge 144+, Firefox 139+).
+
+Consequence: "the same core runs on Postgres, in memory and in your browser tab" holds for the
+core; in the tab it runs on the memory adapter. PGlite in the tab stays possible if the budget
+is relaxed (`revisable-por-miguel`). The memory store's copy-per-unit is a known cost of the
+simple snapshot rollback, acceptable for tests and the demo, not for bulk loads.
 
 ## Validation
 

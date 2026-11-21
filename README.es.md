@@ -20,7 +20,16 @@ desde [`r2-katajam-spec`](vendor/katajam-spec/) en `spec-v1.0.0`.
 
 ## Demo en el navegador
 
-_Enlace y GIF de la demo: se añaden con la demo en el navegador._
+El mismo dominio y los mismos casos de uso se ejecutan dentro de la pestaña del navegador: un
+adaptador de service worker (`adapters/sw`) responde a `/api/v1/*` de su propio origen desde el
+núcleo sobre el almacén en memoria, con una jam de semilla. Nada sale de la pestaña; al recargar
+se reinicia. Pesa 36,6 KB gzip en total; la semilla se reproduce en unos 1,2 s. Por qué memoria y
+no PGlite: [ADR-0006](docs/adr/0006-pglite-instead-of-docker-postgres.md).
+
+Para probarla en local: `make demo` y luego `make demo-serve`, abrir `http://127.0.0.1:21320/`,
+entrar como juez, abrir una entrega y votarla. Requiere Chrome/Edge 144+ o Firefox 139+
+(Temporal). Enlace público y GIF: pendientes del despliegue
+([lista para Miguel](docs/handoff/miguel-checklist.md)).
 
 ## Cómo ejecutarlo
 
