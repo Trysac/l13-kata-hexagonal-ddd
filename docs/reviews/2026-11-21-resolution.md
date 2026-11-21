@@ -39,7 +39,7 @@ Reviews: [code](2026-11-21-code.md) · [security](2026-11-21-security.md) ·
 | n2 dispatcher poisoned | Same fix as code M1 | `97582e6` |
 | n3 traceparent echoed unvalidated | Fixed | `97582e6` |
 | n4 pre-push reads the wrong refs | Fixed: decides from the refs on stdin; unknown or empty input runs the gate | `97582e6`; hook test against a temporary repository |
-| n5 supply chain (pnpm hash, dead installers, missing script) | Tooling writer | pending |
+| n5 supply chain (pnpm hash, dead installers, missing script) | Fixed: `packageManager` pins pnpm 10.34.9 with its registry sha512; unused installers removed from `scripts/lib/tools.ts`; `CLAUDE.md` describes how the spec is vendored | `06528ac` |
 | n6 no headers for the static demo | Fixed: `_headers` with a strict CSP (no eval, no inline), nosniff, no-referrer, restrictive Permissions-Policy | `da62a9d`; `apps/browser-demo/test/headers.test.ts` |
 | n7 SECURITY overstates validation | Fixed in SECURITY.md | SECURITY.md |
 
@@ -48,17 +48,17 @@ Reviews: [code](2026-11-21-code.md) · [security](2026-11-21-security.md) ·
 | Id | Resolution | Evidence |
 |---|---|---|
 | B1 §9 items open | Closed at release: devlog sessions and phases, evidence, development report, reviews, tag v1.0.0 | release commit |
-| M1 Clean rule set weaker than ADR-0003 | Tooling writer | pending |
+| M1 Clean rule set weaker than ADR-0003 | Fixed: the Clean set has its own nine rules (entities import nothing, use cases only entities, independent interface adapters pointing inwards, the platform as a driver library, control isolation, no cycles); `packages/shared` is classified as a project-local driver library in Frameworks & Drivers | `06528ac`; `test/dependency-rules.test.ts` (12 planted violations reported by both sets) |
 | M2 ballot versions in SQL | Same fix as code m2 | `97582e6` |
-| M3 README tables drift from their sources | Tooling writer (generated tables) | pending |
+| M3 README tables drift from their sources | Fixed: `scripts/readme-tables.ts` generates the measurement tables from the metrics files with their commit; `make ci` fails when they are stale; latency as median and IQR over 5 runs | `06528ac` |
 | M4 benefit not measured against the control | Justified: the README states that the delivery and persistence benefit is shown on the hexagonal side only and not measured against the control; a delivery change on both is a follow-up | README, ADR-0009 |
-| M5 mutation score and coverage gate | Coverage thresholds and StrykerJS added; first score 78.80 %, raised by added domain tests | pending |
+| M5 mutation score and coverage gate | Core line coverage >= 90 % gated in `make ci` (95.66 % today); StrykerJS on the domain (`make mutation`, ~4 min); first score 78.80 %, then domain tests added | `06528ac`; score in `metrics/kata-metrics.json` |
 | M6 ADR-0006 rationale (gzip vs brotli) | ADR-0006 corrected: PGlite fits under 4 MB with brotli; the memory store stays because of the seed replay and startup cost, `revisable-por-miguel` | ADR-0006 |
 | M7 two author identities | Recorded in the handoff checklist without spelling the addresses; rewriting history is for the end of the programme (owner's decision) | handoff |
 | M8 tracking does not show owner items | Fixed in `STATE.md` and `odd/tasks/l13.md` | release commit |
-| m1 LOC with the memory adapter | Tooling writer | pending |
+| m1 LOC with the memory adapter | Fixed: the size table reports the hexagonal side with and without the memory adapter | `06528ac` |
 | m2 context attribution asymmetric | Recorded in ADR-0009 | ADR-0009 |
-| m3 `base: "main"` in CS metrics | Tooling writer | pending |
+| m3 `base: "main"` in CS metrics | Fixed: resolved base and head SHAs stored; CS1-CS5 re-measured with identical numbers | `06528ac` |
 | m4 cycle claim overstated | README rephrased | README |
 | m5 ownership rules in use cases | Fixed: `Team.assertMayAdd`, `Submission.assertMayChange`; behaviour unchanged | `97582e6` |
 | m6 sw drops I10 | Decided and documented: the tab has no network hop to retry over and its memory store dies with the worker; a test pins that the key is ignored | `da62a9d` |

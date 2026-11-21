@@ -85,7 +85,8 @@ Las reglas se aplican en `make ci` con [`.dependency-cruiser.cjs`](.dependency-c
 ## Hexagonal frente al control
 
 Fuentes: `metrics/l13-comparison.json` y `metrics/kata-metrics*.json` (escritos por
-`node scripts/kata-metrics.ts` en el commit `ea7afb3`), `metrics/cs/cs1.json`…`cs5.json`
+`node scripts/kata-metrics.ts`; el commit figura bajo cada tabla generada),
+`metrics/cs/cs1.json`…`cs5.json`
 (escritos por `scripts/cs-measure.ts` a partir del diff de cada cambio). LOC = líneas de código
 sin blancos ni líneas que solo son comentario; sin pruebas.
 
@@ -162,9 +163,14 @@ El p95 bajo carga, la RSS, el arranque en frío y el tamaño de imagen esperan a
 
 - **Las reglas encontraron un defecto real en el control el primer día.** dependency-cruiser
   reportó un ciclo entre servicios (`jam-service` ↔ `results-service`): en capas, nada impide que
-  los servicios se llamen entre sí (devlog E105). El núcleo hexagonal no puede formar ese ciclo:
-  el caso de uso resuelve las consecuencias del cambio de fase y el dominio no importa nada hacia
-  fuera.
+  los servicios se llamen entre sí (devlog E105). El lado hexagonal no lo formó, en parte por
+  construcción: su capa de aplicación es un único módulo de casos de uso que resuelve las
+  consecuencias del cambio de fase, y el dominio no importa nada hacia fuera; las reglas prohíben
+  las flechas hacia fuera, no los ciclos entre contextos dentro del dominio.
+- **El beneficio se muestra, no se mide frente al control.** CS1-CS5 son cambios de reglas de
+  negocio, así que miden el costo de los puertos. Cambiar la entrega (GraphQL, el navegador) y la
+  persistencia (memoria, PGlite) se hizo solo en el lado hexagonal, sin tocar el dominio; el
+  control nunca recibió esos adaptadores, así que su costo allí no está medido (ADR-0009).
 - **El N+1 no era de GraphQL.** Al añadir GraphQL aparecieron un equipo por entrega, un usuario
   por miembro y una jam por fila, pero esos bucles estaban en los casos de uso que ya usaba REST.
   La corrección fue en los puertos (cargas por lotes), así que la recibieron ambos adaptadores

@@ -82,7 +82,8 @@ Architecture names, ADR-0003). Decisions: [`docs/adr/`](docs/adr/).
 ## Hexagonal vs control
 
 Sources: `metrics/l13-comparison.json` and `metrics/kata-metrics*.json` (written by
-`node scripts/kata-metrics.ts` at commit `ea7afb3`), `metrics/cs/cs1.json`…`cs5.json` (written by
+`node scripts/kata-metrics.ts`; the commit is printed under each generated table),
+`metrics/cs/cs1.json`…`cs5.json` (written by
 `scripts/cs-measure.ts` from each change diff). LOC = code lines without blanks or comment-only
 lines, tests excluded.
 
@@ -158,8 +159,15 @@ listed under `pending` in `metrics/kata-metrics.json`.
 
 - **The rules found a real defect in the control on day one.** dependency-cruiser reported a
   service cycle (`jam-service` ↔ `results-service`): in layers, nothing stops services from
-  calling each other (devlog E105). The hexagonal core cannot form that cycle: the use case
-  settles the phase consequences and the domain has no outward imports.
+  calling each other (devlog E105). The hexagonal side did not form it, partly by construction:
+  its application layer is a single use-case module that settles the phase consequences, and the
+  domain has no outward imports; the rules forbid outward arrows, not cycles between contexts
+  inside the domain.
+- **The benefit side is shown, not measured against the control.** CS1-CS5 are business-rule
+  changes, so they measure the cost of the ports. Changing the delivery (GraphQL, the browser) and
+  the persistence (memory, PGlite) was done on the hexagonal side only, without touching the
+  domain; the control never received those adapters, so their cost there is not measured
+  (ADR-0009).
 - **The N+1 was not GraphQL's.** Adding GraphQL exposed one team per submission, one user per
   member and one jam per row, but those loops were in the use cases REST already used. The fix
   went into the ports (batch loads), so both adapters got it (ADR-0005). The jam page stays at 6
