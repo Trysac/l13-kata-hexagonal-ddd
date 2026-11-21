@@ -1,0 +1,13 @@
+#!/bin/sh
+# Installed by `make setup`. Blocks the push when the local gate fails (protocol §3.4).
+# A push whose commits only touch devlog/ (the ci.jsonl line written by the previous gate run)
+# carries no code to validate: running the gate again would only append another line (E015).
+upstream=$(git rev-parse --abbrev-ref --symbolic-full-name @{u} 2>/dev/null)
+if [ -n "$upstream" ]; then
+  changed=$(git diff --name-only "$upstream"..HEAD)
+  if [ -n "$changed" ] && [ -z "$(printf '%s\n' "$changed" | grep -v '^devlog/')" ]; then
+    echo "pre-push: only devlog/ changed since $upstream; the gate already ran for this code"
+    exit 0
+  fi
+fi
+exec make ci

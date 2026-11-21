@@ -1,0 +1,14 @@
+node_modules/
+vendor/katajam-spec/.tools/
+vendor/katajam-spec/reports/
+reports/
+coverage/
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+evidence/local/
+.stryker-tmp/
+site/dist/
+apps/browser-demo/dist/

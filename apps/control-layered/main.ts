@@ -1,0 +1,59 @@
+// Layered control — composition: database (PGlite in local-lite mode), clock, chassis, routes.
+//   KATAJAM_TEST_MODE=true node apps/control-layered/main.ts     (port KATAJAM_PORT, default 21310)
+import { createChassis, type Chassis, type IdempotencyStore } from "#shared/chassis.ts";
+import { openPGlite } from "#shared/db.ts";
+import { DEFAULT_TEST_CLOCK, TestableClock } from "#shared/time.ts";
+import { idempotencyKeys, users, type UserRow } from "./repositories.ts";
+import { events, fingerprint, registerRoutes } from "./routes.ts";
+import type { Services } from "./services/context.ts";
+
+export async function createControl(opts: {
+  testMode: boolean;
+  dataDir?: string;
+  clockFixed?: string | null;
+}): Promise<Chassis<UserRow> & { close(): Promise<void> }> {
+  const database = await openPGlite(opts.dataDir);
+  const clock = new TestableClock(opts.testMode ? (opts.clockFixed ?? DEFAULT_TEST_CLOCK) : null);
+  const s: Services = { db: database.db, clock };
+  const store: IdempotencyStore = {
+    async get(scope) {
+      const row = await idempotencyKeys.get(s.db, scope);
+      return row ? (row.response as unknown as Awaited<ReturnType<IdempotencyStore["get"]>>) : null;
+    },
+    async put(scope, entry) {
+      await idempotencyKeys.put(s.db, scope, entry.hash, entry, entry.at);
+    },
+  };
+  const chassis = createChassis<UserRow>({
+    kata: "l13-control-layered",
+    architecture: "layered",
+    testMode: opts.testMode,
+    clock,
+    changeScenarios: [],
+    findActiveUser: async (id) => (await users.byId(s.db, id)) ?? null,
+    idempotency: () => store,
+    reset: () => database.reset(),
+    events: (after) => events(s, after),
+    fingerprint: () => fingerprint(s),
+  });
+  registerRoutes(s, chassis);
+  return {
+    ...chassis,
+    close: async () => {
+      await chassis.app.close();
+      await database.close();
+    },
+  };
+}
+
+if (import.meta.main) {
+  const port = Number(process.env.KATAJAM_PORT ?? 21310);
+  const testMode = process.env.KATAJAM_TEST_MODE === "true";
+  const control = await createControl({
+    testMode,
+    clockFixed: process.env.KATAJAM_CLOCK_FIXED ?? null,
+    ...(process.env.KATAJAM_PGLITE_DIR ? { dataDir: process.env.KATAJAM_PGLITE_DIR } : {}),
+  });
+  await control.listen(port);
+  console.log(`l13 layered control on http://127.0.0.1:${port} (test mode: ${testMode})`);
+}

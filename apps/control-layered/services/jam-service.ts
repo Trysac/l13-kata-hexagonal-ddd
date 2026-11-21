@@ -1,0 +1,265 @@
+// Layered control — jams: creation, reads, phase transitions (I1) and the hidden theme (I2).
+import { invalid, newId, Problem } from "#shared/http.ts";
+import { fromDate, iso, isTimeZone, parseInstant, toDate } from "#shared/time.ts";
+import { jams, submissions, type JamRow, type Tx, type UserRow } from "../repositories.ts";
+import { emit, type RequestContext, type Services } from "./context.ts";
+import { publishResults } from "./results-service.ts";
+
+export const PHASES = [
+  "draft",
+  "registration",
+  "running",
+  "submissions_closed",
+  "judging",
+  "results",
+  "archived",
+] as const;
+export type Phase = (typeof PHASES)[number];
+export const phaseIndex = (p: string) => PHASES.indexOf(p as Phase);
+
+export interface CreateJamInput {
+  slug: string;
+  title: string;
+  theme: string;
+  timeZone: string;
+  maxTeamSize?: number;
+  aiPolicy?: string;
+  graceMinutes?: number;
+  minRatings?: number;
+  judgeWeight?: number;
+  criteria: { key: string; name: string; weight: number }[];
+  schedule: { startsAt: string; submissionDeadline: string; judgingEndsAt: string };
+}
+
+export async function jamView(tx: Tx, jam: JamRow, viewer: UserRow | null) {
+  const hidden = phaseIndex(jam.phase) < phaseIndex("running") && viewer?.id !== jam.owner_id;
+  return {
+    id: jam.id,
+    slug: jam.slug,
+    title: jam.title,
+    ownerId: jam.owner_id,
+    phase: jam.phase,
+    theme: hidden ? null : jam.theme,
+    timeZone: jam.time_zone,
+    maxTeamSize: jam.max_team_size,
+    aiPolicy: jam.ai_policy,
+    graceMinutes: jam.grace_minutes,
+    minRatings: jam.min_ratings,
+    judgeWeight: jam.judge_weight,
+    criteria: await jams.criteria(tx, jam.id),
+    schedule: {
+      startsAt: iso(fromDate(jam.starts_at)),
+      submissionDeadline: iso(fromDate(jam.submission_deadline)),
+      judgingEndsAt: iso(fromDate(jam.judging_ends_at)),
+    },
+    createdAt: iso(fromDate(jam.created_at)),
+  };
+}
+
+export async function createJam(
+  s: Services,
+  tx: Tx,
+  rc: RequestContext,
+  actor: UserRow,
+  b: CreateJamInput,
+) {
+  if (actor.role !== "organizer")
+    throw new Problem(403, "forbidden", "only organizers create jams");
+  if (await jams.bySlug(tx, b.slug))
+    throw new Problem(409, "slug-taken", `slug ${b.slug} is taken`);
+  if (!isTimeZone(b.timeZone)) throw invalid("/timeZone", `unknown time zone ${b.timeZone}`);
+  const seen = new Set<string>();
+  b.criteria.forEach((c, i) => {
+    if (seen.has(c.key)) throw invalid(`/criteria/${i}/key`, `duplicate criterion key ${c.key}`);
+    seen.add(c.key);
+  });
+  const instant = (field: keyof CreateJamInput["schedule"]) => {
+    const i = parseInstant(b.schedule[field]);
+    if (!i) throw invalid(`/schedule/${field}`, "not a representable RFC 3339 instant");
+    return i;
+  };
+  const startsAt = instant("startsAt");
+  const deadline = instant("submissionDeadline");
+  const judgingEndsAt = instant("judgingEndsAt");
+  const grace = b.graceMinutes ?? 30;
+  if (Temporal.Instant.compare(startsAt, deadline) >= 0) {
+    throw invalid("/schedule/submissionDeadline", "submissionDeadline must be after startsAt");
+  }
+  if (Temporal.Instant.compare(deadline.add({ minutes: grace }), judgingEndsAt) >= 0) {
+    throw invalid(
+      "/schedule/judgingEndsAt",
+      "judgingEndsAt must be after submissionDeadline + graceMinutes",
+    );
+  }
+  const now = s.clock.now();
+  const row = {
+    id: newId("jam"),
+    slug: b.slug,
+    title: b.title,
+    owner_id: actor.id,
+    phase: "draft",
+    theme: b.theme,
+    time_zone: b.timeZone,
+    max_team_size: b.maxTeamSize ?? 4,
+    ai_policy: b.aiPolicy ?? "disclosed",
+    grace_minutes: grace,
+    min_ratings: b.minRatings ?? 3,
+    judge_weight: b.judgeWeight ?? 2,
+    starts_at: toDate(startsAt),
+    submission_deadline: toDate(deadline),
+    judging_ends_at: toDate(judgingEndsAt),
+    created_at: toDate(now),
+  };
+  await jams.insert(tx, row);
+  await jams.insertCriteria(tx, row.id, b.criteria);
+  const jam = await jams.byId(tx, row.id);
+  const view = await jamView(tx, jam, actor);
+  await emit(
+    tx,
+    rc,
+    "jams",
+    "JamScheduled",
+    jam.id,
+    {
+      jamId: jam.id,
+      slug: jam.slug,
+      title: jam.title,
+      timeZone: jam.time_zone,
+      schedule: view.schedule,
+    },
+    now,
+  );
+  return view;
+}
+
+/** Loads a jam and applies every scheduled transition due at the domain clock (I1). */
+export async function loadJam(
+  s: Services,
+  tx: Tx,
+  rc: RequestContext,
+  slug: string,
+): Promise<JamRow> {
+  const jam = await jams.bySlug(tx, slug);
+  if (!jam) throw new Problem(404, "not-found", "jam not found");
+  return refresh(s, tx, rc, jam);
+}
+
+export async function loadJamById(
+  s: Services,
+  tx: Tx,
+  rc: RequestContext,
+  id: string,
+): Promise<JamRow> {
+  return refresh(s, tx, rc, await jams.byId(tx, id));
+}
+
+async function refresh(s: Services, tx: Tx, rc: RequestContext, jam: JamRow): Promise<JamRow> {
+  const now = s.clock.now();
+  for (;;) {
+    const closeAt = fromDate(jam.submission_deadline).add({ minutes: jam.grace_minutes });
+    if (
+      jam.phase === "registration" &&
+      Temporal.Instant.compare(now, fromDate(jam.starts_at)) >= 0
+    ) {
+      jam = await enter(s, tx, rc, jam, "running", "schedule", fromDate(jam.starts_at));
+    } else if (jam.phase === "running" && Temporal.Instant.compare(now, closeAt) > 0) {
+      jam = await enter(s, tx, rc, jam, "submissions_closed", "schedule", closeAt);
+    } else if (
+      jam.phase === "judging" &&
+      Temporal.Instant.compare(now, fromDate(jam.judging_ends_at)) >= 0
+    ) {
+      jam = await enter(s, tx, rc, jam, "results", "schedule", fromDate(jam.judging_ends_at));
+    } else {
+      return jam;
+    }
+  }
+}
+
+async function enter(
+  s: Services,
+  tx: Tx,
+  rc: RequestContext,
+  jam: JamRow,
+  to: Phase,
+  trigger: "manual" | "schedule",
+  at: Temporal.Instant,
+): Promise<JamRow> {
+  const from = jam.phase;
+  const last = jam.last_transition_at ? fromDate(jam.last_transition_at) : null;
+  const when = last && Temporal.Instant.compare(at, last) < 0 ? last : at;
+  await jams.setPhase(tx, jam.id, to, toDate(when));
+  await emit(
+    tx,
+    rc,
+    "jams",
+    "JamPhaseChanged",
+    jam.id,
+    { jamId: jam.id, slug: jam.slug, from, to, trigger },
+    when,
+  );
+  if (to === "running")
+    await emit(
+      tx,
+      rc,
+      "jams",
+      "ThemeRevealed",
+      jam.id,
+      { jamId: jam.id, slug: jam.slug, theme: jam.theme },
+      when,
+    );
+  if (from === "running") {
+    for (const sub of await submissions.ofJam(tx, jam.id)) {
+      await emit(
+        tx,
+        rc,
+        "submissions",
+        "SubmissionLocked",
+        sub.id,
+        { submissionId: sub.id, jamSlug: jam.slug, version: sub.version },
+        when,
+      );
+    }
+  }
+  const updated = await jams.byId(tx, jam.id);
+  if (to === "results") await publishResults(s, tx, rc, updated, when);
+  return updated;
+}
+
+export async function transition(
+  s: Services,
+  tx: Tx,
+  rc: RequestContext,
+  actor: UserRow,
+  slug: string,
+  to: string,
+) {
+  let jam = await loadJam(s, tx, rc, slug);
+  if (actor.id !== jam.owner_id)
+    throw new Problem(403, "forbidden", "only the owner changes the jam");
+  const next = PHASES[phaseIndex(jam.phase) + 1];
+  if (to !== next)
+    throw new Problem(
+      409,
+      "invalid-phase-transition",
+      `jam is ${jam.phase}; the next phase is ${next ?? "none"}`,
+    );
+  jam = await enter(s, tx, rc, jam, to, "manual", s.clock.now());
+  jam = await loadJamById(s, tx, rc, jam.id);
+  return jamView(tx, jam, actor);
+}
+
+export async function listJams(
+  s: Services,
+  tx: Tx,
+  rc: RequestContext,
+  viewer: UserRow | null,
+  beforeSeq: string | null,
+  limit: number,
+) {
+  const rows = await jams.page(tx, beforeSeq, limit);
+  const page = rows.slice(0, limit);
+  const data = [];
+  for (const row of page)
+    data.push(await jamView(tx, await loadJamById(s, tx, rc, row.id), viewer));
+  return { data, lastKey: rows.length > limit ? String(page[page.length - 1]!.seq) : null };
+}

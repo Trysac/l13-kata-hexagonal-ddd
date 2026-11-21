@@ -1,0 +1,9 @@
+node_modules/
+vendor/
+coverage/
+reports/
+evidence/
+devlog/
+pnpm-lock.yaml
+*.md
+*.sql

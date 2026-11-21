@@ -1,0 +1,5 @@
+schema: mirador.v1
+code: "L13"
+name: Kata hexagonal + DDD
+phase: F1
+phase_goal: "Layered control and hexagonal core passing the KataJam suite, CS1-CS5 measured"
