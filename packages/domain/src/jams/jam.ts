@@ -1,0 +1,297 @@
+// Jam aggregate: schedule, phases (I1), hidden theme (I2), the submission window (I4) and the
+// evaluation window and weights (I6). It never reads a clock: callers pass `now`.
+import { AggregateRoot, DomainError, later, notBefore } from "../shared/domain.ts";
+import type { Role } from "../identity/user.ts";
+import { before, linearPhasePolicy, type Phase, type PhasePolicy } from "./phase.ts";
+
+export type AiPolicy = "allowed" | "disclosed" | "forbidden";
+
+export interface Criterion {
+  readonly key: string;
+  readonly name: string;
+  readonly weight: number;
+}
+
+export interface Schedule {
+  readonly startsAt: Temporal.Instant;
+  readonly submissionDeadline: Temporal.Instant;
+  readonly judgingEndsAt: Temporal.Instant;
+}
+
+export interface JamState {
+  id: string;
+  slug: string;
+  title: string;
+  ownerId: string;
+  phase: Phase;
+  theme: string;
+  timeZone: string;
+  maxTeamSize: number;
+  aiPolicy: AiPolicy;
+  graceMinutes: number;
+  minRatings: number;
+  judgeWeight: number;
+  criteria: Criterion[];
+  schedule: Schedule;
+  lastTransitionAt: Temporal.Instant | null;
+  createdAt: Temporal.Instant;
+  version: number;
+}
+
+export interface Transition {
+  readonly from: Phase;
+  readonly to: Phase;
+  readonly at: Temporal.Instant;
+}
+
+export interface NewJam {
+  slug: string;
+  title: string;
+  theme: string;
+  timeZone: string;
+  maxTeamSize?: number;
+  aiPolicy?: AiPolicy;
+  graceMinutes?: number;
+  minRatings?: number;
+  judgeWeight?: number;
+  criteria: Criterion[];
+  schedule: Schedule;
+}
+
+const SLUG = /^[a-z0-9][a-z0-9-]{2,63}$/;
+
+function isTimeZone(tz: string): boolean {
+  try {
+    Temporal.Now.zonedDateTimeISO(tz);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export class Jam extends AggregateRoot {
+  private readonly s: JamState;
+
+  private constructor(state: JamState) {
+    super(state.version);
+    this.s = state;
+  }
+
+  static rehydrate(state: JamState): Jam {
+    return new Jam(state);
+  }
+
+  static schedule(id: string, ownerId: string, input: NewJam, now: Temporal.Instant): Jam {
+    if (!SLUG.test(input.slug)) throw new DomainError("validation-failed", "invalid slug", "/slug");
+    if (!isTimeZone(input.timeZone))
+      throw new DomainError(
+        "validation-failed",
+        `unknown time zone ${input.timeZone}`,
+        "/timeZone",
+      );
+    const keys = new Set<string>();
+    input.criteria.forEach((c, i) => {
+      if (keys.has(c.key))
+        throw new DomainError(
+          "validation-failed",
+          `duplicate criterion key ${c.key}`,
+          `/criteria/${i}/key`,
+        );
+      keys.add(c.key);
+    });
+    const grace = input.graceMinutes ?? 30;
+    const { startsAt, submissionDeadline, judgingEndsAt } = input.schedule;
+    if (notBefore(startsAt, submissionDeadline)) {
+      throw new DomainError(
+        "validation-failed",
+        "submissionDeadline must be after startsAt",
+        "/schedule/submissionDeadline",
+      );
+    }
+    if (notBefore(submissionDeadline.add({ minutes: grace }), judgingEndsAt)) {
+      throw new DomainError(
+        "validation-failed",
+        "judgingEndsAt must be after submissionDeadline + graceMinutes",
+        "/schedule/judgingEndsAt",
+      );
+    }
+    const jam = new Jam({
+      id,
+      slug: input.slug,
+      title: input.title,
+      ownerId,
+      phase: "draft",
+      theme: input.theme,
+      timeZone: input.timeZone,
+      maxTeamSize: input.maxTeamSize ?? 4,
+      aiPolicy: input.aiPolicy ?? "disclosed",
+      graceMinutes: grace,
+      minRatings: input.minRatings ?? 3,
+      judgeWeight: input.judgeWeight ?? 2,
+      criteria: input.criteria.map((c) => ({ ...c })),
+      schedule: input.schedule,
+      lastTransitionAt: null,
+      createdAt: now,
+      version: 0,
+    });
+    jam.record({
+      context: "jams",
+      name: "JamScheduled",
+      subject: id,
+      data: {
+        jamId: id,
+        slug: input.slug,
+        title: input.title,
+        timeZone: input.timeZone,
+        schedule: jam.scheduleView(),
+      },
+      at: now,
+    });
+    return jam;
+  }
+
+  get state(): Readonly<JamState> {
+    return this.s;
+  }
+  get id() {
+    return this.s.id;
+  }
+  get slug() {
+    return this.s.slug;
+  }
+  get phase() {
+    return this.s.phase;
+  }
+
+  scheduleView() {
+    const f = (i: Temporal.Instant) =>
+      i.round({ smallestUnit: "second", roundingMode: "floor" }).toString();
+    return {
+      startsAt: f(this.s.schedule.startsAt),
+      submissionDeadline: f(this.s.schedule.submissionDeadline),
+      judgingEndsAt: f(this.s.schedule.judgingEndsAt),
+    };
+  }
+
+  private get closesAt(): Temporal.Instant {
+    return this.s.schedule.submissionDeadline.add({ minutes: this.s.graceMinutes });
+  }
+
+  /** I1: applies every scheduled transition due at `now` (cascading), in order. */
+  refresh(now: Temporal.Instant): Transition[] {
+    const done: Transition[] = [];
+    for (;;) {
+      const { phase, schedule } = this.s;
+      if (phase === "registration" && notBefore(now, schedule.startsAt))
+        done.push(this.enter("running", "schedule", schedule.startsAt));
+      else if (phase === "running" && later(now, this.closesAt))
+        done.push(this.enter("submissions_closed", "schedule", this.closesAt));
+      else if (phase === "judging" && notBefore(now, schedule.judgingEndsAt))
+        done.push(this.enter("results", "schedule", schedule.judgingEndsAt));
+      else return done;
+    }
+  }
+
+  /** Manual transition by the owner to the next phase only; scheduled ones due afterwards follow. */
+  advance(
+    actorId: string,
+    to: Phase,
+    now: Temporal.Instant,
+    policy: PhasePolicy = linearPhasePolicy,
+  ): Transition[] {
+    this.assertOwner(actorId);
+    policy.assertManualTransition(this.s.phase, to);
+    return [this.enter(to, "manual", now), ...this.refresh(now)];
+  }
+
+  private enter(to: Phase, trigger: "manual" | "schedule", at: Temporal.Instant): Transition {
+    const from = this.s.phase;
+    const last = this.s.lastTransitionAt;
+    const when = last && later(last, at) ? last : at; // event times never go back (domain §9.1)
+    this.s.phase = to;
+    this.s.lastTransitionAt = when;
+    this.record({
+      context: "jams",
+      name: "JamPhaseChanged",
+      subject: this.s.id,
+      data: { jamId: this.s.id, slug: this.s.slug, from, to, trigger },
+      at: when,
+    });
+    if (to === "running") {
+      this.record({
+        context: "jams",
+        name: "ThemeRevealed",
+        subject: this.s.id,
+        data: { jamId: this.s.id, slug: this.s.slug, theme: this.s.theme },
+        at: when,
+      });
+    }
+    return { from, to, at: when };
+  }
+
+  /** The instant of the last transition (used to stamp locks and the result sheet). */
+  get lastTransitionAt(): Temporal.Instant {
+    return this.s.lastTransitionAt ?? this.s.createdAt;
+  }
+
+  assertOwner(actorId: string): void {
+    if (actorId !== this.s.ownerId)
+      throw new DomainError("forbidden", "only the owner changes the jam");
+  }
+
+  /** I2: the theme stays hidden for everyone but the owner until the jam is running. */
+  themeFor(viewerId: string | null): string | null {
+    return before(this.s.phase, "running") && viewerId !== this.s.ownerId ? null : this.s.theme;
+  }
+
+  /** I3: teams change only during registration or running. */
+  assertTeamsOpen(): void {
+    if (this.s.phase !== "registration" && this.s.phase !== "running") {
+      throw new DomainError("team-registration-closed", `jam is ${this.s.phase}`);
+    }
+  }
+
+  /** I4: returns whether a submission accepted at `now` is late, or throws when it is not accepted. */
+  submissionLateness(now: Temporal.Instant): boolean {
+    if (before(this.s.phase, "running"))
+      throw new DomainError("submissions-not-open", `jam is ${this.s.phase}`);
+    if (this.s.phase !== "running")
+      throw new DomainError("submission-locked", "the deadline and the grace period are over");
+    return later(now, this.s.schedule.submissionDeadline);
+  }
+
+  /** I5 */
+  checkAiDeclaration(decl: { used: boolean; tools: readonly string[] } | undefined): void {
+    if (this.s.aiPolicy === "disclosed" && !decl)
+      throw new DomainError("ai-declaration-required", "this jam requires an AI usage declaration");
+    if (this.s.aiPolicy === "forbidden" && decl && (decl.used || decl.tools.length > 0)) {
+      throw new DomainError("ai-policy-violation", "this jam forbids the use of AI tools");
+    }
+  }
+
+  /** I6: only judges and participants rate, only during judging. */
+  assertRatingOpen(role: Role): void {
+    if (role === "organizer") throw new DomainError("forbidden", "organizers do not rate");
+    if (this.s.phase !== "judging")
+      throw new DomainError("rating-closed", `jam is ${this.s.phase}`);
+  }
+
+  assertConflictsOpen(role: Role): void {
+    if (role === "organizer") throw new DomainError("forbidden", "organizers do not rate");
+    if (!before(this.s.phase, "results"))
+      throw new DomainError("rating-closed", `jam is ${this.s.phase}`);
+  }
+
+  raterWeight(role: Role): number {
+    return role === "judge" ? this.s.judgeWeight : 1;
+  }
+
+  /** I6: the scores must cover exactly the jam's criteria. */
+  expectedCriteria(): string[] {
+    return this.s.criteria.map((c) => c.key);
+  }
+
+  get isPublished(): boolean {
+    return !before(this.s.phase, "results");
+  }
+}

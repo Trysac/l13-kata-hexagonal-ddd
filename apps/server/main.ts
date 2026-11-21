@@ -1,0 +1,93 @@
+// Composition root of the hexagonal server: picks the secondary adapters (STORE=pglite|memory),
+// builds the use cases and plugs the primary adapters (REST; GraphQL in adapters/graphql).
+//   KATAJAM_TEST_MODE=true node apps/server/main.ts      (port KATAJAM_PORT, default 21300)
+import { randomBytes } from "node:crypto";
+import { createChassis, MemoryIdempotencyStore, type Chassis } from "#shared/chassis.ts";
+import { coverSvg } from "#shared/cover.ts";
+import { openPGlite } from "#shared/db.ts";
+import { DEFAULT_TEST_CLOCK, TestableClock } from "#shared/time.ts";
+import type { User } from "#domain/identity/user.ts";
+import { createUseCases } from "#application/usecases.ts";
+import type { EventLog, UnitOfWork } from "#application/ports.ts";
+import { MemoryStore } from "#adapters/memory/memory-store.ts";
+import { SqlStore } from "#adapters/sql/sql-store.ts";
+import { registerRest } from "#adapters/rest/rest.ts";
+import { LogNotifier, OutboxDispatcher } from "#adapters/notifications/dispatcher.ts";
+
+export interface ServerOptions {
+  testMode: boolean;
+  store: "pglite" | "memory";
+  dataDir?: string;
+  clockFixed?: string | null;
+}
+
+export async function createServer(
+  opts: ServerOptions,
+): Promise<Chassis<User> & { close(): Promise<void> }> {
+  const clock = new TestableClock(opts.testMode ? (opts.clockFixed ?? DEFAULT_TEST_CLOCK) : null);
+  let uow: UnitOfWork & EventLog & { fingerprint(): unknown };
+  let reset: () => Promise<void>;
+  let closeStore: () => Promise<void>;
+  if (opts.store === "memory") {
+    const mem = new MemoryStore();
+    uow = mem;
+    reset = async () => mem.reset();
+    closeStore = async () => undefined;
+  } else {
+    const database = await openPGlite(opts.dataDir);
+    uow = new SqlStore(database.db);
+    reset = () => database.reset();
+    closeStore = () => database.close();
+  }
+  const idempotency = new MemoryIdempotencyStore();
+  const uc = createUseCases({
+    uow,
+    clock,
+    ids: { next: (prefix) => `${prefix}_${randomBytes(6).toString("hex")}` },
+    cover: coverSvg,
+  });
+  const dispatcher = new OutboxDispatcher(uow, [new LogNotifier()]);
+
+  const chassis = createChassis<User>({
+    kata: "l13-kata-hexagonal-ddd",
+    architecture: "hexagonal-ddd",
+    testMode: opts.testMode,
+    clock,
+    changeScenarios: [],
+    findActiveUser: (id) => uc.findUser(id),
+    idempotency: () => idempotency,
+    reset: async () => {
+      idempotency.clear();
+      await reset();
+    },
+    events: (after) => uow.after(after),
+    fingerprint: async () => uow.fingerprint(),
+  });
+  registerRest(chassis, uc);
+  chassis.app.addHook("onResponse", async () => {
+    await dispatcher.dispatch();
+  });
+  return {
+    ...chassis,
+    close: async () => {
+      await chassis.app.close();
+      await closeStore();
+    },
+  };
+}
+
+if (import.meta.main) {
+  const port = Number(process.env.KATAJAM_PORT ?? 21300);
+  const testMode = process.env.KATAJAM_TEST_MODE === "true";
+  const store = process.env.STORE === "memory" ? "memory" : "pglite";
+  const server = await createServer({
+    testMode,
+    store,
+    clockFixed: process.env.KATAJAM_CLOCK_FIXED ?? null,
+    ...(process.env.KATAJAM_PGLITE_DIR ? { dataDir: process.env.KATAJAM_PGLITE_DIR } : {}),
+  });
+  await server.listen(port);
+  console.log(
+    `l13 hexagonal server on http://127.0.0.1:${port} (store: ${store}, test mode: ${testMode})`,
+  );
+}

@@ -1,0 +1,236 @@
+// Contract suite of the driven ports (L13 sheet §5): the same assertions run against every adapter
+// (memory and SQL on PGlite here; SQL on PostgreSQL in the Docker phase).
+import { describe, expect, it } from "vitest";
+import { newUser } from "#domain/identity/user.ts";
+import { Jam, type NewJam } from "#domain/jams/jam.ts";
+import { Team } from "#domain/teams/team.ts";
+import { Submission } from "#domain/submissions/submission.ts";
+import { Ballot } from "#domain/judging/ballot.ts";
+import { ResultSheet } from "#domain/results/result-sheet.ts";
+import { DomainError } from "#domain/shared/domain.ts";
+import type { EventLog, UnitOfWork } from "#application/ports.ts";
+
+export type Store = UnitOfWork & EventLog;
+
+const T0 = Temporal.Instant.from("2027-03-01T12:00:00Z");
+const at = (h: number) => T0.add({ hours: h });
+const newJam = (slug: string): NewJam => ({
+  slug,
+  title: "Contract jam",
+  theme: "Echoes",
+  timeZone: "UTC",
+  aiPolicy: "allowed",
+  criteria: [
+    { key: "fun", name: "Fun", weight: 2 },
+    { key: "art", name: "Art", weight: 1 },
+  ],
+  schedule: { startsAt: at(24), submissionDeadline: at(72), judgingEndsAt: at(168) },
+});
+
+export function portContract(name: string, make: () => Promise<Store>): void {
+  describe(`ports contract — ${name}`, () => {
+    it("users: add, find by id and by handle", async () => {
+      const s = await make();
+      await s.run({}, (r) => r.users.add(newUser("u1", "ana", "participant")));
+      await s.run({}, async (r) => {
+        expect(await r.users.byId("u1")).toEqual({ id: "u1", handle: "ana", role: "participant" });
+        expect((await r.users.byHandle("ana"))?.id).toBe("u1");
+        expect(await r.users.byHandle("nobody")).toBeNull();
+      });
+    });
+
+    it("jams: round trip, version check, newest-first pages and outbox events", async () => {
+      const s = await make();
+      await s.run(
+        { traceparent: "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01" },
+        async (r) => {
+          await r.users.add(newUser("o1", "olga", "organizer"));
+          for (const slug of ["jam-a", "jam-b", "jam-c"])
+            await r.jams.save(Jam.schedule(`id-${slug}`, "o1", newJam(slug), T0));
+        },
+      );
+      await s.run({}, async (r) => {
+        const jam = (await r.jams.bySlug("jam-b"))!;
+        expect(jam.state.criteria.map((c) => c.key)).toEqual(["fun", "art"]);
+        expect(Temporal.Instant.compare(jam.state.schedule.startsAt, at(24))).toBe(0);
+        expect((await r.jams.byId("id-jam-c")).slug).toBe("jam-c");
+        const p1 = await r.jams.page(null, 2);
+        expect(p1.items.map((j) => j.slug)).toEqual(["jam-c", "jam-b"]);
+        const p2 = await r.jams.page(p1.lastKey, 2);
+        expect(p2.items.map((j) => j.slug)).toEqual(["jam-a"]);
+        expect(p2.lastKey).toBeNull();
+      });
+      // two units load the same jam; the second save loses
+      const stale = await s.run({}, async (r) => (await r.jams.bySlug("jam-a"))!);
+      await s.run({}, async (r) => {
+        const fresh = (await r.jams.bySlug("jam-a"))!;
+        fresh.advance("o1", "registration", at(1));
+        await r.jams.save(fresh);
+      });
+      stale.advance("o1", "registration", at(1));
+      await expect(s.run({}, (r) => r.jams.save(stale))).rejects.toMatchObject({
+        code: "concurrent-modification",
+      });
+      const events = await s.after(0);
+      expect(events.map((e) => e.event.type)).toEqual([
+        "dev.katajam.jams.JamScheduled.v1",
+        "dev.katajam.jams.JamScheduled.v1",
+        "dev.katajam.jams.JamScheduled.v1",
+        "dev.katajam.jams.JamPhaseChanged.v1",
+      ]);
+      expect(events[0]!.event.traceparent).toBe(
+        "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01",
+      );
+      expect(events.map((e) => e.seq)).toEqual([...events.map((e) => e.seq)].sort((a, b) => a - b));
+    });
+
+    it("a failing unit of work leaves no trace, events included", async () => {
+      const s = await make();
+      await expect(
+        s.run({}, async (r) => {
+          await r.users.add(newUser("o1", "olga", "organizer"));
+          await r.jams.save(Jam.schedule("j1", "o1", newJam("jam-x"), T0));
+          throw new DomainError("forbidden", "abort");
+        }),
+      ).rejects.toBeInstanceOf(DomainError);
+      await s.run({}, async (r) => {
+        expect(await r.users.byId("o1")).toBeNull();
+        expect(await r.jams.bySlug("jam-x")).toBeNull();
+      });
+      expect(await s.after(0)).toEqual([]);
+    });
+
+    it("teams: memberships, one active team per jam, case-insensitive names, former members", async () => {
+      const s = await make();
+      const jam = await s.run({}, async (r) => {
+        await r.users.add(newUser("o1", "olga", "organizer"));
+        for (const [id, h] of [
+          ["p1", "ana"],
+          ["p2", "ben"],
+          ["p3", "cris"],
+        ])
+          await r.users.add(newUser(id!, h!, "participant"));
+        const j = Jam.schedule("j1", "o1", newJam("jam-t"), T0);
+        j.advance("o1", "registration", at(1));
+        await r.jams.save(j);
+        return j;
+      });
+      const ana = newUser("p1", "ana", "participant");
+      const ben = newUser("p2", "ben", "participant");
+      await s.run({}, async (r) => {
+        const team = Team.form("t1", jam, ana, "Pixel Foxes", at(2));
+        team.join(jam, ben, ben, at(3));
+        await r.teams.save(team);
+      });
+      await s.run({}, async (r) => {
+        expect(await r.teams.activeTeamOf("j1", "p2")).toBe("t1");
+        expect(await r.teams.nameTaken("j1", "pixel foxes")).toBe(true);
+        const team = (await r.teams.byId("t1"))!;
+        expect(team.state.members.map((m) => m.participantId)).toEqual(["p1", "p2"]);
+        team.leave(jam, ana, "p1", at(4));
+        await r.teams.save(team);
+      });
+      await s.run({}, async (r) => {
+        const team = (await r.teams.byId("t1"))!;
+        expect(team.state.captainId).toBe("p2");
+        expect(team.isMember("p1")).toBe(false);
+        expect(team.wasEverMember("p1")).toBe(true);
+        expect(await r.teams.activeTeamOf("j1", "p1")).toBeNull();
+      });
+    });
+
+    it("submissions, ballots, conflicts and an immutable result sheet", async () => {
+      const s = await make();
+      const ana = newUser("p1", "ana", "participant");
+      const judge = newUser("j9", "jude", "judge");
+      await s.run({}, async (r) => {
+        await r.users.add(newUser("o1", "olga", "organizer"));
+        await r.users.add(ana);
+        await r.users.add(judge);
+        const jam = Jam.schedule("j1", "o1", newJam("jam-s"), T0);
+        jam.advance("o1", "registration", at(1));
+        jam.refresh(at(25));
+        await r.jams.save(jam);
+        const team = Team.form("t1", jam, ana, "Pixel Foxes", at(2));
+        await r.teams.save(team);
+        const sub = Submission.submit(
+          "s1",
+          jam,
+          team,
+          "p1",
+          {
+            title: "Fox",
+            description: "",
+            buildUrl: "https://b.example.test",
+            sourceUrl: "https://c.example.test",
+          },
+          undefined,
+          at(30),
+        );
+        await r.submissions.save(sub);
+        sub.revise(
+          jam,
+          team,
+          "p1",
+          {
+            title: "Fox 2",
+            description: "d",
+            buildUrl: "https://b.example.test",
+            sourceUrl: "https://c.example.test",
+          },
+          { used: true, tools: ["x"] },
+          at(31),
+        );
+        await r.submissions.save(sub);
+      });
+      await s.run({}, async (r) => {
+        const sub = (await r.submissions.byTeam("t1"))!;
+        expect(sub.state.revision).toBe(2);
+        expect(sub.state.aiDeclaration).toEqual({ used: true, tools: ["x"] });
+        expect((await r.submissions.ofJam("j1")).map((x) => x.id)).toEqual(["s1"]);
+        expect((await r.submissions.page("j1", null, 1)).lastKey).toBeNull();
+        const jam = (await r.jams.byId("j1"))!;
+        jam.refresh(at(100));
+        jam.advance("o1", "judging", at(100));
+        await r.jams.save(jam);
+        const team = (await r.teams.byId("t1"))!;
+        const ctx = { jam, submission: sub, team, rater: judge, conflicted: false };
+        const ballot = Ballot.cast(ctx, { fun: 5, art: 4 }, at(101));
+        await r.ballots.save(ballot);
+        ballot.replace(ctx, { fun: 3, art: 3 }, at(102));
+        await r.ballots.save(ballot);
+      });
+      await s.run({}, async (r) => {
+        const b = (await r.ballots.get("s1", "j9"))!;
+        expect(b.state.scores).toEqual({ fun: 3, art: 3 });
+        expect(b.state.weight).toBe(2);
+        expect(await r.ballots.ofJam("j1")).toHaveLength(1);
+        await r.conflicts.add({ id: "c1", submissionId: "s1", raterId: "j9", createdAt: at(103) });
+        expect(await r.conflicts.exists("s1", "j9")).toBe(true);
+        await r.ballots.remove(b);
+        expect(await r.ballots.get("s1", "j9")).toBeNull();
+        const jam = (await r.jams.byId("j1"))!;
+        await r.results.save(ResultSheet.publish(jam, [], at(104)));
+      });
+      await s.run({}, async (r) => {
+        const sheet = (await r.results.get("j1"))!;
+        expect(Temporal.Instant.compare(sheet.state.publishedAt, at(104))).toBe(0);
+        const jam = (await r.jams.byId("j1"))!;
+        await expect(r.results.save(ResultSheet.publish(jam, [], at(105)))).rejects.toBeDefined();
+      });
+    });
+
+    it("event log: undispatched events are handed over once, in order", async () => {
+      const s = await make();
+      await s.run({}, async (r) => {
+        await r.users.add(newUser("o1", "olga", "organizer"));
+        await r.jams.save(Jam.schedule("j1", "o1", newJam("jam-e"), T0));
+      });
+      const pending = await s.undispatched();
+      expect(pending).toHaveLength(1);
+      await s.markDispatched(pending[0]!.seq);
+      expect(await s.undispatched()).toEqual([]);
+      expect(await s.after(0)).toHaveLength(1);
+    });
+  });
+}

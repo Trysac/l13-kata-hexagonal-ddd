@@ -16,7 +16,23 @@ const catalog = (
     problems: { code: string; status: number; title: string }[];
   }
 ).problems;
-const TITLES = new Map(catalog.map((p) => [p.code, p.title]));
+// The spec catalog plus this kata's own extension (L13 sheet §4: optimistic versions).
+const EXTENSIONS = [
+  {
+    code: "concurrent-modification",
+    status: 409,
+    title: "The resource changed concurrently; retry the request",
+  },
+];
+const TITLES = new Map([...catalog, ...EXTENSIONS].map((p) => [p.code, p.title]));
+const STATUS = new Map([...catalog, ...EXTENSIONS].map((p) => [p.code, p.status]));
+
+/** HTTP status of a problem code (spec catalog or kata extension). */
+export function statusOf(code: string): number {
+  const status = STATUS.get(code);
+  if (status === undefined) throw new Error(`unknown problem code ${code}`);
+  return status;
+}
 
 export interface FieldError {
   pointer: string;

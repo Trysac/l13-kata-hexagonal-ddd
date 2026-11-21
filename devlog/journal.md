@@ -11,3 +11,15 @@
   tokens) so the measured variable is the architecture only; control built first.
 - The layered control passed 44/46 on its first run, then 46/46 + prod-mode after normalizing
   bigserial cursor keys (E102).
+
+## 2026-11-20 · T3-T6 hexagonal core
+
+- Domain (`packages/domain`): Jam, Team, Submission, Ballot and ResultSheet aggregates record
+  their own events; rules throw `DomainError` with the spec problem codes. Application
+  (`packages/application`): ports, permission table, views and use cases; the unit of work saves
+  aggregates and their events (outbox) in one transaction.
+- Adapters: memory and SQL (PGlite) behind the same port contract suite (6 tests each, green on
+  first run); REST adapter; outbox dispatcher for notifiers.
+- The hexagonal server passed 46/46 + prod-mode on PGlite and on memory with the same 345
+  CloudEvents. One SQL bug (E103) and one wrong test (E104).
+- Domain tests: aggregate rules plus the spec's scoring properties ported (42 tests in total).
