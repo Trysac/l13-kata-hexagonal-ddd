@@ -24,17 +24,39 @@ import {
   type Scores,
 } from "#domain/judging/ballot.ts";
 import { ResultSheet } from "#domain/results/result-sheet.ts";
+import { WebhookSubscription } from "#domain/notifications/webhook-subscription.ts";
 import { DomainError } from "#domain/shared/domain.ts";
 import { authorize } from "./authorization.ts";
-import type { Clock, IdGenerator, Repositories, UnitContext, UnitOfWork } from "./ports.ts";
+import type {
+  Clock,
+  IdGenerator,
+  Repositories,
+  SecretGenerator,
+  UnitContext,
+  UnitOfWork,
+} from "./ports.ts";
 import { instant, jamView, ratingView, submissionView, teamView } from "./views.ts";
 
 export interface Dependencies {
   uow: UnitOfWork;
   clock: Clock;
   ids: IdGenerator;
+  secrets: SecretGenerator;
   /** Presentation helper for the deterministic cover (spec domain §5). */
   cover(title: string): string | null;
+}
+
+export interface WebhookInput {
+  url: string;
+  eventTypes: string[];
+  secret?: string;
+}
+
+/** Where and how one event must be delivered (CS3); the notifier adapter signs and sends it. */
+export interface WebhookTarget {
+  webhookId: string;
+  url: string;
+  secret: string;
 }
 
 export interface SubmissionInput extends Omit<SubmissionContent, "description"> {
@@ -415,6 +437,49 @@ export function createUseCases(d: Dependencies) {
           createdAt: instant(now),
         };
       });
+    },
+
+    // ---------------------------------------------------------------- notifications (CS3)
+    async subscribeWebhook(ctx: UnitContext, actor: User, slug: string, input: WebhookInput) {
+      authorize(actor, "webhook.subscribe");
+      return uow.run(ctx, async (r) => {
+        const jam = await loadJam(r, await r.jams.bySlug(slug));
+        const sub = WebhookSubscription.subscribe(
+          ids.next("whk"),
+          jam,
+          actor.id,
+          {
+            url: input.url,
+            eventTypes: input.eventTypes,
+            secret: input.secret ?? d.secrets.generate(),
+          },
+          clock.now(),
+        );
+        await r.webhooks.add(sub);
+        const s = sub.state;
+        // the secret is shown only in this response
+        return {
+          id: s.id,
+          jamSlug: s.jamSlug,
+          url: s.url,
+          eventTypes: [...s.eventTypes],
+          secret: s.secret,
+          createdAt: instant(s.createdAt),
+        };
+      });
+    },
+
+    /** The subscriptions that want this published event: same jam, listed type. */
+    async webhookTargets(event: Record<string, unknown>): Promise<WebhookTarget[]> {
+      const data = (event.data ?? {}) as Record<string, unknown>;
+      const slug = data.slug ?? data.jamSlug;
+      if (typeof slug !== "string" || typeof event.type !== "string") return [];
+      const type = event.type;
+      return uow.run({}, async (r) =>
+        (await r.webhooks.ofJam(slug))
+          .filter((w) => w.wants(type, slug))
+          .map((w) => ({ webhookId: w.id, url: w.state.url, secret: w.state.secret })),
+      );
     },
 
     // ---------------------------------------------------------------- results (I7, I8)

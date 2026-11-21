@@ -4,6 +4,7 @@ import type { DB } from "#shared/db.ts";
 import { newId } from "#shared/http.ts";
 import { iso, type TestableClock } from "#shared/time.ts";
 import { outbox, type Tx } from "../repositories.ts";
+import { queueDeliveries } from "./webhook-delivery.ts";
 
 export interface Services {
   db: Kysely<DB>;
@@ -14,7 +15,7 @@ export interface RequestContext {
   traceparent?: string;
 }
 
-/** Appends a CloudEvent to the outbox in the caller's transaction (domain.md §9.1). */
+/** Appends a CloudEvent to the outbox and queues its webhook deliveries, in the caller's transaction (domain.md §9.1). */
 export async function emit(
   tx: Tx,
   rc: RequestContext,
@@ -24,7 +25,7 @@ export async function emit(
   data: Record<string, unknown>,
   time: Temporal.Instant,
 ): Promise<void> {
-  await outbox.append(tx, {
+  const event = {
     specversion: "1.0",
     id: newId("evt"),
     source: `/katajam/${context}`,
@@ -34,5 +35,7 @@ export async function emit(
     datacontenttype: "application/json",
     ...(rc.traceparent ? { traceparent: rc.traceparent } : {}),
     data,
-  });
+  };
+  await outbox.append(tx, event);
+  await queueDeliveries(tx, event); // CS3
 }

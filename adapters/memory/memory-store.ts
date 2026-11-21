@@ -8,6 +8,10 @@ import { Team, type TeamState } from "#domain/teams/team.ts";
 import { Submission, type SubmissionState } from "#domain/submissions/submission.ts";
 import { Ballot, type BallotState, type Conflict } from "#domain/judging/ballot.ts";
 import { ResultSheet, type ResultSheetState } from "#domain/results/result-sheet.ts";
+import {
+  WebhookSubscription,
+  type WebhookSubscriptionState,
+} from "#domain/notifications/webhook-subscription.ts";
 import { DomainError, type AggregateRoot } from "#domain/shared/domain.ts";
 import { toCloudEvent } from "#application/events.ts";
 import type {
@@ -27,6 +31,7 @@ interface Tables {
   ballots: Map<string, BallotState>;
   conflicts: Map<string, Conflict>;
   results: Map<string, ResultSheetState>;
+  webhooks: WebhookSubscriptionState[];
   outbox: { seq: number; event: Record<string, unknown>; dispatched: boolean }[];
   counters: { seq: number; outbox: number };
 }
@@ -39,6 +44,7 @@ const empty = (): Tables => ({
   ballots: new Map(),
   conflicts: new Map(),
   results: new Map(),
+  webhooks: [],
   outbox: [],
   counters: { seq: 0, outbox: 0 },
 });
@@ -286,6 +292,13 @@ export class MemoryStore implements UnitOfWork, EventLog {
           t.results.set(sheet.state.jamId, copy({ ...sheet.state, version: sheet.version }));
           outbox(sheet);
         },
+      },
+      webhooks: {
+        add: async (w) => void t.webhooks.push(copy(w.state)),
+        ofJam: async (jamSlug) =>
+          t.webhooks
+            .filter((w) => w.jamSlug === jamSlug)
+            .map((w) => WebhookSubscription.rehydrate(copy(w))),
       },
     };
   }

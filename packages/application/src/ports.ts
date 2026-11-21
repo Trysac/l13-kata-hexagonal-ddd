@@ -7,6 +7,7 @@ import type { Team } from "#domain/teams/team.ts";
 import type { Submission } from "#domain/submissions/submission.ts";
 import type { Ballot, BallotState, Conflict } from "#domain/judging/ballot.ts";
 import type { ResultSheet } from "#domain/results/result-sheet.ts";
+import type { WebhookSubscription } from "#domain/notifications/webhook-subscription.ts";
 import type { DomainEvent } from "#domain/shared/domain.ts";
 
 export interface Clock {
@@ -15,6 +16,11 @@ export interface Clock {
 
 export interface IdGenerator {
   next(prefix: string): string;
+}
+
+/** CS3: unguessable webhook secrets (at least 32 characters). */
+export interface SecretGenerator {
+  generate(): string;
 }
 
 export interface Page<T> {
@@ -80,6 +86,13 @@ export interface ResultsRepository {
   save(sheet: ResultSheet): Promise<void>;
 }
 
+/** CS3: webhook subscriptions of a jam, secret included (the notifier signs with it). */
+export interface WebhookRepository {
+  add(subscription: WebhookSubscription): Promise<void>;
+  /** Oldest first (creation order). */
+  ofJam(jamSlug: string): Promise<WebhookSubscription[]>;
+}
+
 export interface Repositories {
   users: UserRepository;
   jams: JamRepository;
@@ -88,6 +101,7 @@ export interface Repositories {
   ballots: BallotRepository;
   conflicts: ConflictRepository;
   results: ResultsRepository;
+  webhooks: WebhookRepository;
 }
 
 export interface UnitContext {

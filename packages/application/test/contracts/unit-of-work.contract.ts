@@ -7,6 +7,7 @@ import { Team } from "#domain/teams/team.ts";
 import { Submission } from "#domain/submissions/submission.ts";
 import { Ballot } from "#domain/judging/ballot.ts";
 import { ResultSheet } from "#domain/results/result-sheet.ts";
+import { WebhookSubscription } from "#domain/notifications/webhook-subscription.ts";
 import { DomainError } from "#domain/shared/domain.ts";
 import type { EventLog, UnitOfWork } from "#application/ports.ts";
 
@@ -328,6 +329,38 @@ export function portContract(name: string, make: () => Promise<Store>): void {
         expect(Temporal.Instant.compare(sheet.state.publishedAt, at(104))).toBe(0);
         const jam = (await r.jams.byId("j1"))!;
         await expect(r.results.save(ResultSheet.publish(jam, [], at(105)))).rejects.toBeDefined();
+      });
+    });
+
+    it("webhooks: subscriptions of a jam round trip with their secret, oldest first (CS3)", async () => {
+      const s = await make();
+      const secret = "whsec-katajam-test-vector-000000000000";
+      await s.run({}, async (r) => {
+        await r.users.add(newUser("o1", "olga", "organizer"));
+        const jam = Jam.schedule("j1", "o1", newJam("jam-h"), T0);
+        const other = Jam.schedule("j2", "o1", newJam("jam-x"), T0);
+        await r.jams.save(jam);
+        await r.jams.save(other);
+        const types = ["dev.katajam.jams.JamPhaseChanged.v1"];
+        const hook = (id: string, j: Jam, url: string) =>
+          WebhookSubscription.subscribe(id, j, "o1", { url, eventTypes: types, secret }, at(1));
+        await r.webhooks.add(hook("w1", jam, "https://a.example.test/1"));
+        await r.webhooks.add(hook("w2", other, "https://b.example.test/2"));
+        await r.webhooks.add(hook("w3", jam, "https://c.example.test/3"));
+      });
+      await s.run({}, async (r) => {
+        const hooks = await r.webhooks.ofJam("jam-h");
+        expect(hooks.map((w) => w.id)).toEqual(["w1", "w3"]);
+        expect(hooks[0]!.state).toEqual({
+          id: "w1",
+          jamId: "j1",
+          jamSlug: "jam-h",
+          url: "https://a.example.test/1",
+          eventTypes: ["dev.katajam.jams.JamPhaseChanged.v1"],
+          secret,
+          createdAt: at(1),
+        });
+        expect(await r.webhooks.ofJam("nobody")).toEqual([]);
       });
     });
 
