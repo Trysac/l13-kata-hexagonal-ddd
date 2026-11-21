@@ -11,7 +11,6 @@ import {
   type Tx,
 } from "../repositories.ts";
 import { emit, type RequestContext, type Services } from "./context.ts";
-import { loadJam } from "./jam-service.ts";
 
 const M = 5;
 const EPS = 1e-9;
@@ -130,8 +129,7 @@ export async function publishResults(
   );
 }
 
-export async function leaderboard(s: Services, tx: Tx, rc: RequestContext, slug: string) {
-  const jam = await loadJam(s, tx, rc, slug);
+export async function leaderboard(tx: Tx, jam: JamRow) {
   const sheet = await resultSheets.get(tx, jam.id);
   if (sheet)
     return {

@@ -3,3 +3,7 @@
 {"schema":"devlog.v1","type":"ci","at":"2026-11-20T23:20:04-05:00","branch":"unknown","sha":"unknown","target":"ci","conclusion":"success","minutes":0.74,"failed_step":null,"tests_total":46,"tests_failed":0}
 {"schema":"devlog.v1","type":"ci","at":"2026-11-20T23:20:47-05:00","branch":"main","sha":"2888b26","target":"ci","conclusion":"success","minutes":0.68,"failed_step":null,"tests_total":46,"tests_failed":0}
 {"schema":"devlog.v1","type":"ci","at":"2026-11-20T23:33:14-05:00","branch":"feat/hexagonal-core","sha":"8d25a1b","target":"ci","conclusion":"success","minutes":1.38,"failed_step":null,"tests_total":134,"tests_failed":0}
+{"schema":"devlog.v1","type":"ci","at":"2026-11-20T23:35:01-05:00","branch":"main","sha":"4b30142","target":"ci","conclusion":"success","minutes":1.29,"failed_step":null,"tests_total":134,"tests_failed":0}
+{"schema":"devlog.v1","type":"ci","at":"2026-11-20T23:37:33-05:00","branch":"feat/dependency-rules","sha":"4b30142","target":"ci","conclusion":"failure","minutes":0.17,"failed_step":"lint","tests_total":134,"tests_failed":0}
+{"schema":"devlog.v1","type":"ci","at":"2026-11-20T23:37:45-05:00","branch":"feat/dependency-rules","sha":"4b30142","target":"ci","conclusion":"failure","minutes":0.09,"failed_step":"format","tests_total":134,"tests_failed":0}
+{"schema":"devlog.v1","type":"ci","at":"2026-11-20T23:39:25-05:00","branch":"feat/dependency-rules","sha":"4b30142","target":"ci","conclusion":"success","minutes":1.57,"failed_step":null,"tests_total":134,"tests_failed":0}
