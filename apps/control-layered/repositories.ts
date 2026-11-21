@@ -1,6 +1,8 @@
 // Layered control — data access layer. Plain Kysely queries over the shared schema; services pass
 // the transaction in. No ports, no mapping layer: rows are mapped where they are used.
-import type { Kysely, Transaction } from "kysely";
+import { sql, type Kysely, type Transaction } from "kysely";
+import { pseudonymizeBody } from "#shared/chassis.ts";
+import { IDEMPOTENCY_TTL_MS } from "#shared/http.ts";
 import { json, type DB, type JamExtensionRow } from "#shared/db.ts";
 
 export type Tx = Kysely<DB> | Transaction<DB>;
@@ -596,12 +598,32 @@ export const webhookDeliveries = {
 export const idempotencyKeys = {
   get: (tx: Tx, scope: string) =>
     tx.selectFrom("idempotency_keys").selectAll().where("scope", "=", scope).executeTakeFirst(),
-  put: (tx: Tx, scope: string, hash: string, response: unknown, at: number) =>
-    tx
+  put: async (tx: Tx, scope: string, hash: string, response: unknown, at: number) => {
+    // expired keys are never replayed; drop them so stored bodies do not outlive the window
+    await tx
+      .deleteFrom("idempotency_keys")
+      .where("created_ms", "<", at - IDEMPOTENCY_TTL_MS)
+      .execute();
+    await tx
       .insertInto("idempotency_keys")
       .values({ scope, hash, response: json(response), created_ms: at })
       .onConflict((oc) =>
         oc.column("scope").doUpdateSet({ hash, response: json(response), created_ms: at }),
       )
-      .execute(),
+      .execute();
+  },
+  /** CS5 (I9): rewrites the stored responses that mention the participant. */
+  pseudonymize: async (tx: Tx, participantId: string, pseudonym: string) => {
+    const rows = await tx
+      .selectFrom("idempotency_keys")
+      .select(["scope", "response"])
+      .where(sql<boolean>`response::text like ${"%" + participantId + "%"}`)
+      .execute();
+    for (const row of rows)
+      await tx
+        .updateTable("idempotency_keys")
+        .set({ response: json(pseudonymizeBody(row.response, participantId, pseudonym)) })
+        .where("scope", "=", row.scope)
+        .execute();
+  },
 };

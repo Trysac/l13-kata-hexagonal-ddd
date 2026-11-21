@@ -61,7 +61,15 @@ export async function createServer(
     (event) => uc.webhookTargets(event),
     opts.testMode ? captured : new FetchTransport(),
   );
-  const dispatcher = new OutboxDispatcher(uow, [new LogNotifier(), webhooks]);
+  // CS5 (I9): the idempotency cache is a projection; pseudonymize it on ParticipantDeleted
+  const cachePseudonymizer = {
+    async notify(event: Record<string, unknown>) {
+      if (event.type !== "dev.katajam.teams.ParticipantDeleted.v1") return;
+      const data = event.data as { participantId: string; pseudonym: string };
+      await idempotency.pseudonymize(data.participantId, data.pseudonym);
+    },
+  };
+  const dispatcher = new OutboxDispatcher(uow, [new LogNotifier(), webhooks, cachePseudonymizer]);
 
   const chassis = createChassis<User>({
     kata: "l13-kata-hexagonal-ddd",

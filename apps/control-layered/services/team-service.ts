@@ -2,7 +2,14 @@
 import { createHash } from "node:crypto";
 import { newId, Problem } from "#shared/http.ts";
 import { fromDate, iso, toDate } from "#shared/time.ts";
-import { teams, users, type JamRow, type Tx, type UserRow } from "../repositories.ts";
+import {
+  idempotencyKeys,
+  teams,
+  users,
+  type JamRow,
+  type Tx,
+  type UserRow,
+} from "../repositories.ts";
 import { emit, type RequestContext, type Services } from "./context.ts";
 import { loadJam, loadJamById } from "./jam-service.ts";
 
@@ -214,6 +221,8 @@ export async function deleteParticipant(
   const pseudonym =
     "deleted-" + createHash("sha256").update(participantId).digest("hex").slice(0, 8);
   await users.pseudonymize(tx, participantId, pseudonym);
+  // stored idempotent responses are a cache too (I9), rewritten in the same transaction
+  await idempotencyKeys.pseudonymize(tx, participantId, pseudonym);
   await emit(
     tx,
     rc,
