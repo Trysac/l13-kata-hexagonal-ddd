@@ -1,7 +1,7 @@
 // Layered control — data access layer. Plain Kysely queries over the shared schema; services pass
 // the transaction in. No ports, no mapping layer: rows are mapped where they are used.
 import { sql, type Kysely, type Transaction } from "kysely";
-import { pseudonymizeBody } from "#shared/chassis.ts";
+import { issuesTokenFor, pseudonymizeBody, type StoredResponse } from "#shared/chassis.ts";
 import { IDEMPOTENCY_TTL_MS } from "#shared/http.ts";
 import { json, type DB, type JamExtensionRow } from "#shared/db.ts";
 
@@ -619,11 +619,17 @@ export const idempotencyKeys = {
       .select(["scope", "response"])
       .where(sql<boolean>`response::text like ${"%" + participantId + "%"}`)
       .execute();
-    for (const row of rows)
+    for (const row of rows) {
+      const stored = row.response as unknown as StoredResponse;
+      if (issuesTokenFor(stored.res.body, participantId)) {
+        await tx.deleteFrom("idempotency_keys").where("scope", "=", row.scope).execute();
+        continue;
+      }
       await tx
         .updateTable("idempotency_keys")
         .set({ response: json(pseudonymizeBody(row.response, participantId, pseudonym)) })
         .where("scope", "=", row.scope)
         .execute();
+    }
   },
 };

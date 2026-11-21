@@ -52,6 +52,17 @@ export interface IdempotencyStore {
 }
 
 /**
+ * CS5: a stored body that hands out a token for the participant (demo-token: `accessToken` plus
+ * `user`). The token is revoked and its JWT payload carries the handle, so such entries are
+ * forgotten instead of rewritten; a later replay runs as a new request.
+ */
+export function issuesTokenFor(body: unknown, participantId: string): boolean {
+  if (body === null || typeof body !== "object") return false;
+  const b = body as { accessToken?: unknown; user?: { id?: unknown } };
+  return typeof b.accessToken === "string" && b.user?.id === participantId;
+}
+
+/**
  * CS5 projection over a stored response body: every object that describes the participant
  * (`id` or `participantId` equal to it) and carries a `handle` shows the pseudonym instead, and
  * `deleted` becomes true where present. Works from the ParticipantDeleted event alone.
@@ -80,6 +91,8 @@ export class MemoryIdempotencyStore implements IdempotencyStore {
     return this.map.get(scope) ?? null;
   }
   async pseudonymize(participantId: string, pseudonym: string) {
+    for (const [scope, entry] of this.map)
+      if (issuesTokenFor(entry.res.body, participantId)) this.map.delete(scope);
     for (const entry of this.map.values())
       entry.res = {
         ...entry.res,

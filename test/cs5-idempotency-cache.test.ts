@@ -44,6 +44,14 @@ const variants: [string, () => Promise<{ server: App; dataDir?: string }>][] = [
   ],
 ];
 
+/** True when text (or a JWT payload inside it) holds the original handle next to the deleted id. */
+function exposesDeleted(text: string, deletedId: string): boolean {
+  const jwtPayloads = [...text.matchAll(/eyJ[\w-]+\.([\w-]+)\.[\w-]+/g)].map((m) =>
+    Buffer.from(m[1]!, "base64url").toString("utf8"),
+  );
+  return [text, ...jwtPayloads].some((t) => t.includes(HANDLE) && t.includes(deletedId));
+}
+
 const settle = () => new Promise((r) => setTimeout(r, 50)); // the outbox dispatch runs after the response
 
 for (const [name, make] of variants) {
@@ -136,16 +144,21 @@ for (const [name, make] of variants) {
         undefined,
         "k-ana-token",
       );
-      expect(own.body).not.toContain(`"handle":"${HANDLE}"`);
-      expect(own.json().user).toMatchObject({ id: ana.user.id, deleted: true });
+      // the deleted user's stored token response (its JWT carries the handle) is forgotten: the
+      // replay runs as a new request and registers the freed handle under a new id
+      expect(own.headers["idempotency-replayed"]).toBeUndefined();
+      expect(own.json().user.id).not.toBe(ana.user.id);
+      expect(exposesDeleted(replay.body, ana.user.id)).toBe(false);
 
       await server.close();
       if (dataDir) {
-        // the stored rows of the control: no live row holds the original handle
+        // the stored rows of the control: none ties the original handle to the deleted id,
+        // JWT payloads included
         const database = await openPGlite(dataDir);
         const rows = await database.db.selectFrom("idempotency_keys").select("response").execute();
         expect(rows.length).toBeGreaterThan(0);
-        expect(JSON.stringify(rows)).not.toContain(HANDLE);
+        for (const row of rows)
+          expect(exposesDeleted(JSON.stringify(row.response), ana.user.id)).toBe(false);
         await database.close();
       }
     }, 60_000);
