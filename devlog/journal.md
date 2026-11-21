@@ -32,3 +32,18 @@
 - First real finding for the comparison: the layered control had a service cycle
   (jam-service <-> results-service, E105). The hexagonal core cannot form it: the use case
   settles the phase consequences and the domain has no outward imports.
+
+## 2026-11-20 · T7 GraphQL adapter
+
+- GraphQL Yoga 6 on the shared chassis at POST /graphql, schema loaded from the spec SDL;
+  resolvers call the same use cases as REST (same permission table and error codes). Depth 6 and
+  cost 1,000 are own graphql-js validation rules (GraphQL Armor not needed); introspection off
+  outside test mode.
+- N+1: the use cases already had it for REST (one team per submission, one user per member, one
+  jam per page row). Fixed in the ports: `users.byIds`, `teams.byIds`, per-item page keys, and one
+  query per aggregate load (JSON subqueries). Measured on PGlite: submission detail = 4 data
+  statements (budget 4); a jam page with 2 or 8 submissions and their teams = 6, constant in N.
+  The 6 stays above 4 because each use case reloads the jam (strong consistency per unit);
+  going lower needs screen-specific use cases (ADR-0005, revisable-por-miguel).
+- Cost of GraphQL on the core: 2 port methods, 1 page field, 2 use cases (submissionDetail,
+  teamsByIds). The domain was not touched.

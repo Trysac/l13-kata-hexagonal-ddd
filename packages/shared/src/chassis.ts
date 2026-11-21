@@ -26,6 +26,8 @@ export interface Ctx<U extends Caller> {
   params: Record<string, string>;
   query: Record<string, string | undefined>;
   body: unknown;
+  /** Raw request body (routes without a JSON schema parse it themselves, e.g. GraphQL). */
+  raw: string;
   user: U | null;
   traceparent?: string;
 }
@@ -187,6 +189,7 @@ export function createChassis<U extends Caller>(opts: ChassisOptions<U>): Chassi
           params: req.params as Record<string, string>,
           query: req.query as Record<string, string | undefined>,
           body,
+          raw,
           user,
           ...(typeof tp === "string" && TRACEPARENT.test(tp) ? { traceparent: tp } : {}),
         };

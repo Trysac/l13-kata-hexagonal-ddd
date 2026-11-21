@@ -1,6 +1,6 @@
 # Kata hexagonal + DDD — state
 
-Last update: 2026-11-20 (dependency rules in the gate; control cycle fixed)
+Last update: 2026-11-20 (GraphQL adapter in; batch ports remove the N+1 for REST too)
 Phase: F1 — Layered control and hexagonal core passing the KataJam suite, CS1-CS5 measured
 
 ## Waiting on Miguel
@@ -10,7 +10,7 @@ Phase: F1 — Layered control and hexagonal core passing the KataJam suite, CS1-
 - none
 
 ## Next step
-- GraphQL adapter (odd/tasks/l13.md T7).
+- Change scenarios CS1-CS5 on both implementations, measured (odd/tasks/l13.md T9).
 
 ## Blocks
 | Block | Content | Status | Verify |

@@ -149,9 +149,18 @@ export interface Database {
 }
 
 /** Opens PGlite in memory (default) or in a data directory, and applies the schema. */
-export async function openPGlite(dataDir?: string): Promise<Database> {
+export async function openPGlite(
+  dataDir?: string,
+  opts: { onQuery?: (sql: string) => void } = {},
+): Promise<Database> {
   const pg = new PGlite(dataDir);
-  const db = new Kysely<DB>({ dialect: new PGliteDialect(pg) });
+  const db = new Kysely<DB>({
+    dialect: new PGliteDialect(pg),
+    // every statement issued through Kysely, transaction control (begin/commit/rollback) included
+    ...(opts.onQuery
+      ? { log: (e) => void (e.level === "query" && opts.onQuery!(e.query.sql)) }
+      : {}),
+  });
   // multi-statement scripts go through PGlite's simple-query protocol, not a prepared statement
   const migrate = async () => {
     await pg.exec(SCHEMA);
