@@ -30,6 +30,7 @@ export interface CreateJamInput {
   graceMinutes?: number;
   minRatings?: number;
   judgeWeight?: number;
+  judgeWeights?: { staff: number; guest: number };
   criteria: { key: string; name: string; weight: number }[];
   aiUsageCriterion?: { enabled: boolean; weight: number };
   schedule: { startsAt: string; submissionDeadline: string; judgingEndsAt: string };
@@ -50,6 +51,7 @@ export async function jamView(tx: Tx, jam: JamRow, viewer: UserRow | null) {
     graceMinutes: jam.grace_minutes,
     minRatings: jam.min_ratings,
     judgeWeight: jam.judge_weight,
+    judgeWeights: { staff: jam.judge_weight, guest: jam.judge_weight_guest },
     criteria: await jams.criteria(tx, jam.id),
     ...(jam.ai_usage_enabled !== null && jam.ai_usage_weight !== null
       ? { aiUsageCriterion: { enabled: jam.ai_usage_enabled, weight: jam.ai_usage_weight } }
@@ -113,7 +115,9 @@ export async function createJam(
     ai_policy: b.aiPolicy ?? "disclosed",
     grace_minutes: grace,
     min_ratings: b.minRatings ?? 3,
-    judge_weight: b.judgeWeight ?? 2,
+    // CS2: judgeWeights.staff wins over judgeWeight; guests weigh 3 by default
+    judge_weight: b.judgeWeights?.staff ?? b.judgeWeight ?? 2,
+    judge_weight_guest: b.judgeWeights?.guest ?? 3,
     ai_usage_enabled: b.aiUsageCriterion?.enabled ?? null,
     ai_usage_weight: b.aiUsageCriterion?.weight ?? null,
     starts_at: toDate(startsAt),

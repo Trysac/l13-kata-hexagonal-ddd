@@ -157,6 +157,7 @@ export class MemoryStore implements UnitOfWork, EventLog {
         byIds: async (ids) => ids.flatMap((id) => t.users.get(id) ?? []),
         byHandle: async (handle) => [...t.users.values()].find((u) => u.handle === handle) ?? null,
         add: async (u) => void t.users.set(u.id, u),
+        update: async (u) => void t.users.set(u.id, u),
       },
       jams: {
         bySlug: async (slug) => {

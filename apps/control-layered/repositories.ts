@@ -9,6 +9,7 @@ export interface UserRow {
   id: string;
   handle: string;
   role: "organizer" | "participant" | "judge";
+  judge_type: "staff" | "guest" | null;
 }
 export interface JamRow {
   id: string;
@@ -24,6 +25,7 @@ export interface JamRow {
   grace_minutes: number;
   min_ratings: number;
   judge_weight: number;
+  judge_weight_guest: number;
   ai_usage_enabled: boolean | null;
   ai_usage_weight: number | null;
   starts_at: Date;
@@ -43,12 +45,18 @@ export const users = {
   byHandle: (tx: Tx, handle: string) =>
     tx
       .selectFrom("users")
-      .select(["id", "handle", "role"])
+      .select(["id", "handle", "role", "judge_type"])
       .where("handle", "=", handle)
       .executeTakeFirst(),
   byId: (tx: Tx, id: string) =>
-    tx.selectFrom("users").select(["id", "handle", "role"]).where("id", "=", id).executeTakeFirst(),
+    tx
+      .selectFrom("users")
+      .select(["id", "handle", "role", "judge_type"])
+      .where("id", "=", id)
+      .executeTakeFirst(),
   insert: (tx: Tx, u: UserRow) => tx.insertInto("users").values(u).execute(),
+  setJudgeType: (tx: Tx, id: string, judgeType: "staff" | "guest") =>
+    tx.updateTable("users").set({ judge_type: judgeType }).where("id", "=", id).execute(),
   count: async (tx: Tx) =>
     Number(
       (await tx.selectFrom("users").select(tx.fn.countAll().as("n")).executeTakeFirstOrThrow()).n,
@@ -70,6 +78,7 @@ const jamColumns = [
   "grace_minutes",
   "min_ratings",
   "judge_weight",
+  "judge_weight_guest",
   "ai_usage_enabled",
   "ai_usage_weight",
   "starts_at",

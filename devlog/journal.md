@@ -57,3 +57,15 @@
 - Reading: the hexagonal change is spread over more files because the rule lives where its data
   lives (Jam knows the criteria, Submission knows the AI use, Ballot asks both), and the SQL
   adapter must map the new state; REST, GraphQL, memory and scoring needed nothing.
+
+## 2026-11-21 · T9 CS2 (judge weight by judge type)
+
+- Writer: 166,532 tokens, 37 tool uses, 8.6 min, 1 attempt to green on each side.
+- Measured (metrics/cs/cs2.json): hexagonal 9 files +88/-27 (identity, jams, evaluation),
+  2 existing tests broken (the users port contract on memory and SQL: the User value object gained
+  `judgeType`); control 4 files +52/-9 (jams, evaluation), 0 broken; shared schema 2 files.
+- Spec gaps settled by the oracle: re-claiming a judge handle with another type retypes the judge
+  (this alone added `users.update` to the port and both adapters); `judgeWeights.staff` wins over
+  `judgeWeight`; a judgeType on a non-judge role is 400 before handle-taken.
+- In the control the judge-type rule went into routes.ts, where the demo-token rule already lived
+  (no user service): the layered shape lets a rule land in the controller.

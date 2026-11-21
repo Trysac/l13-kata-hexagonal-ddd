@@ -14,6 +14,7 @@ export interface UsersTable {
   seq: Generated<string>;
   handle: string;
   role: "organizer" | "participant" | "judge";
+  judge_type: "staff" | "guest" | null;
 }
 export interface JamsTable {
   id: string;
@@ -29,6 +30,7 @@ export interface JamsTable {
   grace_minutes: number;
   min_ratings: number;
   judge_weight: number;
+  judge_weight_guest: ColumnType<number, number | undefined, number>;
   ai_usage_enabled: boolean | null;
   ai_usage_weight: number | null;
   starts_at: Ts;

@@ -33,9 +33,53 @@ export function portContract(name: string, make: () => Promise<Store>): void {
       const s = await make();
       await s.run({}, (r) => r.users.add(newUser("u1", "ana", "participant")));
       await s.run({}, async (r) => {
-        expect(await r.users.byId("u1")).toEqual({ id: "u1", handle: "ana", role: "participant" });
+        expect(await r.users.byId("u1")).toEqual({
+          id: "u1",
+          handle: "ana",
+          role: "participant",
+          judgeType: null,
+        });
         expect((await r.users.byHandle("ana"))?.id).toBe("u1");
         expect(await r.users.byHandle("nobody")).toBeNull();
+      });
+    });
+
+    it("users: judge types round trip and can be updated (CS2)", async () => {
+      const s = await make();
+      await s.run({}, async (r) => {
+        await r.users.add(newUser("j1", "gina", "judge", "guest"));
+        await r.users.add(newUser("j2", "sam", "judge"));
+      });
+      await s.run({}, async (r) => {
+        expect((await r.users.byHandle("gina"))?.judgeType).toBe("guest");
+        expect((await r.users.byId("j2"))?.judgeType).toBe("staff");
+        await r.users.update({ ...(await r.users.byId("j2"))!, judgeType: "guest" });
+      });
+      await s.run({}, async (r) => {
+        expect((await r.users.byIds(["j1", "j2"])).map((u) => u.judgeType)).toEqual([
+          "guest",
+          "guest",
+        ]);
+      });
+    });
+
+    it("jams: round trip of the judge weights (CS2)", async () => {
+      const s = await make();
+      await s.run({}, async (r) => {
+        await r.users.add(newUser("o1", "olga", "organizer"));
+        await r.jams.save(
+          Jam.schedule(
+            "j-w",
+            "o1",
+            { ...newJam("jam-w"), judgeWeights: { staff: 1, guest: 4 } },
+            T0,
+          ),
+        );
+        await r.jams.save(Jam.schedule("j-d", "o1", newJam("jam-d"), T0));
+      });
+      await s.run({}, async (r) => {
+        expect((await r.jams.bySlug("jam-w"))!.state.judgeWeights).toEqual({ staff: 1, guest: 4 });
+        expect((await r.jams.byId("j-d")).state.judgeWeights).toEqual({ staff: 2, guest: 3 });
       });
     });
 

@@ -156,7 +156,7 @@ export class SqlStore implements UnitOfWork, EventLog {
         aiPolicy: j.ai_policy as AiPolicy,
         graceMinutes: j.grace_minutes,
         minRatings: j.min_ratings,
-        judgeWeight: j.judge_weight,
+        judgeWeights: { staff: j.judge_weight, guest: j.judge_weight_guest },
         criteria: j.criteria,
         aiUsageCriterion:
           j.ai_usage_enabled === null || j.ai_usage_weight === null
@@ -300,7 +300,7 @@ export class SqlStore implements UnitOfWork, EventLog {
         byId: async (id) =>
           (await tx
             .selectFrom("users")
-            .select(["id", "handle", "role"])
+            .select(["id", "handle", "role", "judge_type as judgeType"])
             .where("id", "=", id)
             .executeTakeFirst()) ?? null,
         byIds: async (ids) =>
@@ -308,19 +308,25 @@ export class SqlStore implements UnitOfWork, EventLog {
             ? []
             : await tx
                 .selectFrom("users")
-                .select(["id", "handle", "role"])
+                .select(["id", "handle", "role", "judge_type as judgeType"])
                 .where("id", "in", [...ids])
                 .execute(),
         byHandle: async (h) =>
           (await tx
             .selectFrom("users")
-            .select(["id", "handle", "role"])
+            .select(["id", "handle", "role", "judge_type as judgeType"])
             .where("handle", "=", h)
             .executeTakeFirst()) ?? null,
         add: async (u: User) =>
           void (await tx
             .insertInto("users")
-            .values({ id: u.id, handle: u.handle, role: u.role })
+            .values({ id: u.id, handle: u.handle, role: u.role, judge_type: u.judgeType })
+            .execute()),
+        update: async (u: User) =>
+          void (await tx
+            .updateTable("users")
+            .set({ judge_type: u.judgeType })
+            .where("id", "=", u.id)
             .execute()),
       },
       jams: {
@@ -362,7 +368,8 @@ export class SqlStore implements UnitOfWork, EventLog {
                   ai_policy: s.aiPolicy,
                   grace_minutes: s.graceMinutes,
                   min_ratings: s.minRatings,
-                  judge_weight: s.judgeWeight,
+                  judge_weight: s.judgeWeights.staff,
+                  judge_weight_guest: s.judgeWeights.guest,
                   ai_usage_enabled: s.aiUsageCriterion?.enabled ?? null,
                   ai_usage_weight: s.aiUsageCriterion?.weight ?? null,
                   starts_at: date(s.schedule.startsAt),

@@ -31,6 +31,8 @@ export interface UserRepository {
   byIds(ids: readonly string[]): Promise<User[]>;
   byHandle(handle: string): Promise<User | null>;
   add(user: User): Promise<void>;
+  /** CS2: a judge's type can change when the handle is claimed again. */
+  update(user: User): Promise<void>;
 }
 
 /** `save` checks the aggregate version (409 concurrent-modification) and stores its pending events in the outbox, in the same transaction. */
