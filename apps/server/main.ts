@@ -2,7 +2,7 @@
 // builds the use cases and plugs the primary adapters (REST and GraphQL).
 //   KATAJAM_TEST_MODE=true node apps/server/main.ts      (port KATAJAM_PORT, default 21300)
 import { appliedChangeScenarios } from "#shared/kata-config.ts";
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { createChassis, MemoryIdempotencyStore, type Chassis } from "#shared/chassis.ts";
 import { coverSvg } from "#shared/cover.ts";
 import { openPGlite } from "#shared/db.ts";
@@ -52,6 +52,7 @@ export async function createServer(
     clock,
     ids: { next: (prefix) => `${prefix}_${randomBytes(6).toString("hex")}` },
     secrets: { generate: () => randomBytes(32).toString("hex") },
+    hasher: { sha256Hex: (text) => createHash("sha256").update(text).digest("hex") },
     cover: coverSvg,
   });
   // test mode captures webhook deliveries instead of sending them (CS3)
@@ -60,7 +61,15 @@ export async function createServer(
     (event) => uc.webhookTargets(event),
     opts.testMode ? captured : new FetchTransport(),
   );
-  const dispatcher = new OutboxDispatcher(uow, [new LogNotifier(), webhooks]);
+  // CS5 (I9): the idempotency cache is a projection; pseudonymize it on ParticipantDeleted
+  const cachePseudonymizer = {
+    async notify(event: Record<string, unknown>) {
+      if (event.type !== "dev.katajam.teams.ParticipantDeleted.v1") return;
+      const data = event.data as { participantId: string; pseudonym: string };
+      await idempotency.pseudonymize(data.participantId, data.pseudonym);
+    },
+  };
+  const dispatcher = new OutboxDispatcher(uow, [new LogNotifier(), webhooks, cachePseudonymizer]);
 
   const chassis = createChassis<User>({
     kata: "l13-kata-hexagonal-ddd",

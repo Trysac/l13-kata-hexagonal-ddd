@@ -12,7 +12,7 @@ import {
   WebhookSubscription,
   type WebhookSubscriptionState,
 } from "#domain/notifications/webhook-subscription.ts";
-import { DomainError, type AggregateRoot } from "#domain/shared/domain.ts";
+import { DomainError, type AggregateRoot, type DomainEvent } from "#domain/shared/domain.ts";
 import { toCloudEvent } from "#application/events.ts";
 import type {
   EventLog,
@@ -100,7 +100,7 @@ export class MemoryStore implements UnitOfWork, EventLog {
     const ballots = [...this.t.ballots.values()];
     return {
       counts: {
-        users: this.t.users.size,
+        users: [...this.t.users.values()].filter((u) => !u.deleted).length,
         jams: this.t.jams.size,
         teams: this.t.teams.size,
         members: [...this.t.teams.values()].reduce((n, team) => n + team.members.length, 0),
@@ -124,8 +124,9 @@ export class MemoryStore implements UnitOfWork, EventLog {
 
   private repositories(ctx: UnitContext): Repositories {
     const t = this.t;
-    const outbox = (agg: AggregateRoot) => {
-      for (const e of agg.pullEvents()) {
+    const outbox = (agg: AggregateRoot) => store(agg.pullEvents());
+    const store = (events: DomainEvent[]) => {
+      for (const e of events) {
         t.counters.outbox += 1;
         t.outbox.push({
           seq: t.counters.outbox,
@@ -164,6 +165,11 @@ export class MemoryStore implements UnitOfWork, EventLog {
         byHandle: async (handle) => [...t.users.values()].find((u) => u.handle === handle) ?? null,
         add: async (u) => void t.users.set(u.id, u),
         update: async (u) => void t.users.set(u.id, u),
+        // the stored profile is replaced: the original handle is no longer kept anywhere
+        erase: async (u, event) => {
+          t.users.set(u.id, u);
+          store([event]);
+        },
       },
       jams: {
         bySlug: async (slug) => {
@@ -209,6 +215,10 @@ export class MemoryStore implements UnitOfWork, EventLog {
             (team) =>
               team.jamId === jamId && team.members.some((m) => m.participantId === participantId),
           )?.id ?? null,
+        ofParticipant: async (participantId) =>
+          [...t.teams.values()]
+            .filter((team) => team.everMembers.has(participantId))
+            .map((s) => Team.rehydrate(copy(s))),
         nameTaken: async (jamId, name) =>
           [...t.teams.values()].some(
             (team) => team.jamId === jamId && team.name.toLowerCase() === name.toLowerCase(),

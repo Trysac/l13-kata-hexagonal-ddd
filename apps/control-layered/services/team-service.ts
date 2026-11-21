@@ -1,7 +1,15 @@
-// Layered control — teams and membership (I3).
+// Layered control — teams and membership (I3), participant deletion (CS5, I9).
+import { createHash } from "node:crypto";
 import { newId, Problem } from "#shared/http.ts";
 import { fromDate, iso, toDate } from "#shared/time.ts";
-import { teams, users, type JamRow, type Tx, type UserRow } from "../repositories.ts";
+import {
+  idempotencyKeys,
+  teams,
+  users,
+  type JamRow,
+  type Tx,
+  type UserRow,
+} from "../repositories.ts";
 import { emit, type RequestContext, type Services } from "./context.ts";
 import { loadJam, loadJamById } from "./jam-service.ts";
 
@@ -165,5 +173,63 @@ export async function removeMember(
     teamId,
     { teamId, jamSlug: jam.slug, participantId },
     s.clock.now(),
+  );
+}
+
+/**
+ * CS5, I9: only the user themself, never an organizer (they own jams). Memberships in jams still
+ * open for teams are erased (MemberLeft); in later phases they stay and show the pseudonym.
+ * Ratings stay (anonymous) and published results are never touched.
+ */
+export async function deleteParticipant(
+  s: Services,
+  tx: Tx,
+  rc: RequestContext,
+  actor: UserRow,
+  participantId: string,
+) {
+  const target = await users.byId(tx, participantId);
+  if (!target || target.deleted) throw new Problem(404, "not-found", "participant not found");
+  if (actor.id !== participantId)
+    throw new Problem(403, "forbidden", "a profile can only be deleted by its owner");
+  if (actor.role === "organizer")
+    throw new Problem(403, "forbidden", "organizer profiles own jams and cannot be deleted");
+  const now = s.clock.now();
+  for (const team of await teams.ofParticipant(tx, participantId)) {
+    const jam = await loadJamById(s, tx, rc, team.jam_id);
+    if (jam.phase !== "registration" && jam.phase !== "running") continue;
+    const members = await teams.members(tx, team.id);
+    await teams.eraseMemberships(tx, team.id, participantId);
+    if (!members.some((m) => m.participant_id === participantId)) continue;
+    if (team.captain_id === participantId) {
+      await teams.setCaptain(
+        tx,
+        team.id,
+        members.find((m) => m.participant_id !== participantId)?.participant_id ?? null,
+      );
+    }
+    await emit(
+      tx,
+      rc,
+      "teams",
+      "MemberLeft",
+      team.id,
+      { teamId: team.id, jamSlug: jam.slug, participantId },
+      now,
+    );
+  }
+  const pseudonym =
+    "deleted-" + createHash("sha256").update(participantId).digest("hex").slice(0, 8);
+  await users.pseudonymize(tx, participantId, pseudonym);
+  // stored idempotent responses are a cache too (I9), rewritten in the same transaction
+  await idempotencyKeys.pseudonymize(tx, participantId, pseudonym);
+  await emit(
+    tx,
+    rc,
+    "teams",
+    "ParticipantDeleted",
+    participantId,
+    { participantId, pseudonym },
+    now,
   );
 }

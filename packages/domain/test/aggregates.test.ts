@@ -2,7 +2,7 @@
 // ballots (I6) and the result sheet (I7, I8).
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import { claimHandle, newUser, retype } from "#domain/identity/user.ts";
+import { claimHandle, deleteProfile, newUser, retype } from "#domain/identity/user.ts";
 import { Jam, type NewJam } from "#domain/jams/jam.ts";
 import { Team } from "#domain/teams/team.ts";
 import { Submission } from "#domain/submissions/submission.ts";
@@ -585,5 +585,63 @@ describe("Deadline extension (CS4)", () => {
         },
       ),
     );
+  });
+});
+
+describe("Participant deletion (CS5, I9)", () => {
+  const digest = "0123abcd".repeat(8);
+
+  it("only the user themself deletes the profile; organizers cannot", () => {
+    expect(code(() => deleteProfile(ben, ana, digest, at(1)))).toBe("forbidden");
+    expect(code(() => deleteProfile(org, org, digest, at(1)))).toBe("forbidden");
+    expect(deleteProfile(judge, judge, digest, at(1)).user.deleted).toBe(true);
+  });
+
+  it("pseudonymizes the handle and records ParticipantDeleted", () => {
+    const { user, event } = deleteProfile(ana, ana, digest, at(1));
+    expect(user).toEqual({
+      id: "p1",
+      handle: "deleted-0123abcd",
+      role: "participant",
+      judgeType: null,
+      deleted: true,
+    });
+    expect(event).toEqual({
+      context: "teams",
+      name: "ParticipantDeleted",
+      subject: "p1",
+      data: { participantId: "p1", pseudonym: "deleted-0123abcd" },
+      at: at(1),
+    });
+  });
+
+  it("reserves the deleted- prefix for pseudonyms", () => {
+    expect(code(() => newUser("x", "deleted-1a2b3c4d", "participant"))).toBe("validation-failed");
+  });
+
+  it("a deleted member leaves and is forgotten while teams are open; captaincy passes on", () => {
+    const jam = Jam.schedule("jam1", org.id, input(), T0);
+    jam.advance(org.id, "registration", at(1));
+    const team = Team.form("t", jam, ana, "Foxes", at(2));
+    team.join(jam, ben, ben, at(3));
+    team.pullEvents();
+    team.forgetDeleted(jam, "p1", at(4));
+    expect(team.state.members.map((m) => m.participantId)).toEqual(["p2"]);
+    expect(team.state.captainId).toBe("p2");
+    expect(team.wasEverMember("p1")).toBe(false);
+    expect(team.pullEvents().map((e) => [e.name, e.data.participantId])).toEqual([
+      ["MemberLeft", "p1"],
+    ]);
+  });
+
+  it("in later phases the membership stays (it shows the pseudonym)", () => {
+    const { jam, team } = runningJam();
+    jam.refresh(at(80));
+    jam.advance(org.id, "judging", at(80));
+    team.pullEvents();
+    team.forgetDeleted(jam, "p1", at(81));
+    expect(team.isMember("p1")).toBe(true);
+    expect(team.state.captainId).toBe("p1");
+    expect(team.pullEvents()).toEqual([]);
   });
 });

@@ -1,0 +1,99 @@
+{
+  "schema": "l13-cs-measure.v1",
+  "change": "CS5",
+  "base": "main",
+  "head": "0854140",
+  "hexagonal": {
+    "files_touched": 9,
+    "lines_added": 177,
+    "lines_deleted": 19,
+    "contexts_touched": [
+      "identity",
+      "teams"
+    ],
+    "files": [
+      "adapters/memory/memory-store.ts",
+      "adapters/rest/rest.ts",
+      "adapters/sql/sql-store.ts",
+      "apps/server/main.ts",
+      "packages/application/src/authorization.ts",
+      "packages/application/src/ports.ts",
+      "packages/application/src/usecases.ts",
+      "packages/domain/src/identity/user.ts",
+      "packages/domain/src/teams/team.ts"
+    ],
+    "tests": {
+      "files_touched": 6,
+      "lines_added": 298,
+      "lines_deleted": 9,
+      "contexts_touched": [],
+      "files": [
+        "adapters/memory/test/memory-store.test.ts",
+        "adapters/sql/test/sql-store.test.ts",
+        "packages/application/test/contracts/unit-of-work.contract.ts",
+        "packages/application/test/participant-deletion.test.ts",
+        "packages/application/test/webhooks.test.ts",
+        "packages/domain/test/aggregates.test.ts"
+      ]
+    },
+    "tests_broken_before_fix": 2
+  },
+  "control": {
+    "files_touched": 4,
+    "lines_added": 168,
+    "lines_deleted": 12,
+    "contexts_touched": [
+      "teams"
+    ],
+    "files": [
+      "apps/control-layered/main.ts",
+      "apps/control-layered/repositories.ts",
+      "apps/control-layered/routes.ts",
+      "apps/control-layered/services/team-service.ts"
+    ],
+    "tests": {
+      "files_touched": 0,
+      "lines_added": 0,
+      "lines_deleted": 0,
+      "contexts_touched": [],
+      "files": []
+    },
+    "tests_broken_before_fix": 0
+  },
+  "shared": {
+    "files_touched": 3,
+    "lines_added": 50,
+    "lines_deleted": 1,
+    "contexts_touched": [],
+    "files": [
+      "packages/shared/src/chassis.ts",
+      "packages/shared/src/db.ts",
+      "packages/shared/src/schema.sql"
+    ]
+  },
+  "shared_tests": {
+    "files_touched": 2,
+    "lines_added": 168,
+    "lines_deleted": 0,
+    "contexts_touched": [],
+    "files": [
+      "test/cs5-idempotency-cache.test.ts",
+      "test/graphql-on-sql.test.ts"
+    ]
+  },
+  "tooling": {
+    "files_touched": 1,
+    "lines_added": 1,
+    "lines_deleted": 1,
+    "contexts_touched": [],
+    "files": [
+      "kata.config.json"
+    ]
+  },
+  "ci_minutes": 1.36,
+  "factory": {
+    "attempts_to_green": 2,
+    "human_interventions": 0
+  },
+  "notes": "writer subagent: 222330 tokens, 56 tool uses, 12.2 min; verifier: 187987 + 201212 tokens; hexagonal applied first, 2 attempts (SQL where-in order); broken: users contract assertion on memory and SQL (User gained deleted); a Hasher port was needed because the core may not import node:crypto; the verifier found the idempotency cache kept the handle (B1, both implementations), fixed in 2 corrections, included in these counts"
+}

@@ -25,6 +25,10 @@ export async function createControl(opts: {
     async put(scope, entry) {
       await idempotencyKeys.put(s.db, scope, entry.hash, entry, entry.at);
     },
+    // the deletion service rewrites the SQL cache in its own transaction
+    async pseudonymize(participantId, pseudonym) {
+      await idempotencyKeys.pseudonymize(s.db, participantId, pseudonym);
+    },
   };
   const chassis = createChassis<UserRow>({
     kata: "l13-control-layered",
@@ -32,7 +36,11 @@ export async function createControl(opts: {
     testMode: opts.testMode,
     clock,
     changeScenarios: appliedChangeScenarios(),
-    findActiveUser: async (id) => (await users.byId(s.db, id)) ?? null,
+    // CS5: a deleted profile no longer authenticates
+    findActiveUser: async (id) => {
+      const u = await users.byId(s.db, id);
+      return u && !u.deleted ? u : null;
+    },
     idempotency: () => store,
     reset: () => database.reset(),
     events: (after) => events(s, after),

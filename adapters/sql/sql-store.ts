@@ -13,7 +13,7 @@ import { Ballot, type BallotState } from "#domain/judging/ballot.ts";
 import { ResultSheet } from "#domain/results/result-sheet.ts";
 import type { FinalEntry } from "#domain/results/scoring.ts";
 import { WebhookSubscription } from "#domain/notifications/webhook-subscription.ts";
-import { DomainError, type AggregateRoot } from "#domain/shared/domain.ts";
+import { DomainError, type AggregateRoot, type DomainEvent } from "#domain/shared/domain.ts";
 import { toCloudEvent } from "#application/events.ts";
 import type {
   EventLog,
@@ -79,7 +79,13 @@ export class SqlStore implements UnitOfWork, EventLog {
       .executeTakeFirst();
     return {
       counts: {
-        users: await n(db.selectFrom("users").select(db.fn.countAll().as("n")).executeTakeFirst()),
+        users: await n(
+          db
+            .selectFrom("users")
+            .select(db.fn.countAll().as("n"))
+            .where("deleted", "=", false)
+            .executeTakeFirst(),
+        ),
         jams: jams.length,
         teams: await n(db.selectFrom("teams").select(db.fn.countAll().as("n")).executeTakeFirst()),
         members: await n(
@@ -110,8 +116,9 @@ export class SqlStore implements UnitOfWork, EventLog {
   }
 
   private repositories(tx: Tx, ctx: UnitContext): Repositories {
-    const outbox = async (agg: AggregateRoot) => {
-      for (const e of agg.pullEvents()) {
+    const outbox = (agg: AggregateRoot) => store(agg.pullEvents());
+    const store = async (events: DomainEvent[]) => {
+      for (const e of events) {
         await tx
           .insertInto("outbox")
           .values({ event: json(toCloudEvent(e, `evt_${randomBytes(6).toString("hex")}`, ctx)) })
@@ -304,7 +311,7 @@ export class SqlStore implements UnitOfWork, EventLog {
         byId: async (id) =>
           (await tx
             .selectFrom("users")
-            .select(["id", "handle", "role", "judge_type as judgeType"])
+            .select(["id", "handle", "role", "judge_type as judgeType", "deleted"])
             .where("id", "=", id)
             .executeTakeFirst()) ?? null,
         byIds: async (ids) =>
@@ -312,13 +319,13 @@ export class SqlStore implements UnitOfWork, EventLog {
             ? []
             : await tx
                 .selectFrom("users")
-                .select(["id", "handle", "role", "judge_type as judgeType"])
+                .select(["id", "handle", "role", "judge_type as judgeType", "deleted"])
                 .where("id", "in", [...ids])
                 .execute(),
         byHandle: async (h) =>
           (await tx
             .selectFrom("users")
-            .select(["id", "handle", "role", "judge_type as judgeType"])
+            .select(["id", "handle", "role", "judge_type as judgeType", "deleted"])
             .where("handle", "=", h)
             .executeTakeFirst()) ?? null,
         add: async (u: User) =>
@@ -332,6 +339,15 @@ export class SqlStore implements UnitOfWork, EventLog {
             .set({ judge_type: u.judgeType })
             .where("id", "=", u.id)
             .execute()),
+        // CS5: the handle is overwritten in place by the pseudonym, freeing the original
+        erase: async (u, event) => {
+          await tx
+            .updateTable("users")
+            .set({ handle: u.handle, deleted: true })
+            .where("id", "=", u.id)
+            .execute();
+          await store([event]);
+        },
       },
       jams: {
         bySlug: (slug) => loadJam("slug", slug),
@@ -429,6 +445,20 @@ export class SqlStore implements UnitOfWork, EventLog {
               .where("active", "=", true)
               .executeTakeFirst()
           )?.team_id ?? null,
+        ofParticipant: async (participantId) => {
+          const ids = (
+            await tx
+              .selectFrom("memberships")
+              .innerJoin("teams", "teams.id", "memberships.team_id")
+              .select("teams.id")
+              .where("memberships.participant_id", "=", participantId)
+              .groupBy(["teams.id", "teams.seq"])
+              .orderBy("teams.seq")
+              .execute()
+          ).map((t) => t.id);
+          const teams = new Map((await loadTeams(ids)).map((t) => [t.id, t]));
+          return ids.map((id) => teams.get(id)!);
+        },
         nameTaken: async (jamId, name) =>
           (await tx
             .selectFrom("teams")
@@ -465,6 +495,13 @@ export class SqlStore implements UnitOfWork, EventLog {
             .select(["seq", "participant_id"])
             .where("team_id", "=", s.id)
             .where("active", "=", true)
+            .execute();
+          // CS5: memberships of someone the team forgot (a deleted participant) are erased
+          const known = [...s.everMembers];
+          await tx
+            .deleteFrom("memberships")
+            .where("team_id", "=", s.id)
+            .$if(known.length > 0, (q) => q.where("participant_id", "not in", known))
             .execute();
           const now = new Set(s.members.map((m) => m.participantId));
           for (const row of active)

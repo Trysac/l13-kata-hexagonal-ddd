@@ -9,7 +9,9 @@ create table if not exists users (
   handle text not null unique,
   role text not null check (role in ('organizer', 'participant', 'judge')),
   -- CS2: staff or guest for judges, null for other roles
-  judge_type text check (judge_type in ('staff', 'guest'))
+  judge_type text check (judge_type in ('staff', 'guest')),
+  -- CS5: a deleted profile keeps its id; handle holds the pseudonym deleted-<8 hex>
+  deleted boolean not null default false
 );
 
 create table if not exists jams (

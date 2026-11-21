@@ -3,6 +3,7 @@
 // every primary adapter shares it.
 import {
   claimHandle,
+  deleteProfile,
   newUser,
   retype,
   type JudgeType,
@@ -29,6 +30,7 @@ import { DomainError } from "#domain/shared/domain.ts";
 import { authorize } from "./authorization.ts";
 import type {
   Clock,
+  Hasher,
   IdGenerator,
   Repositories,
   SecretGenerator,
@@ -42,6 +44,7 @@ export interface Dependencies {
   clock: Clock;
   ids: IdGenerator;
   secrets: SecretGenerator;
+  hasher: Hasher;
   /** Presentation helper for the deterministic cover (spec domain §5). */
   cover(title: string): string | null;
 }
@@ -158,14 +161,39 @@ export function createUseCases(d: Dependencies) {
       });
     },
 
+    /** The user behind a token; a deleted profile no longer authenticates (CS5). */
     async findUser(id: string): Promise<User | null> {
-      return uow.run({}, (r) => r.users.byId(id));
+      const u = await uow.run({}, (r) => r.users.byId(id));
+      return u && !u.deleted ? u : null;
     },
 
     async participant(id: string) {
       return uow.run({}, async (r) => {
         const u = await requireUser(r, id);
-        return { id: u.id, handle: u.handle, role: u.role, judgeType: u.judgeType, deleted: false };
+        return {
+          id: u.id,
+          handle: u.handle,
+          role: u.role,
+          judgeType: u.judgeType,
+          deleted: u.deleted,
+        };
+      });
+    },
+
+    /** CS5, I9: pseudonymize the profile; ratings stay (anonymous), published results never change. */
+    async deleteParticipant(ctx: UnitContext, actor: User, id: string) {
+      return uow.run(ctx, async (r) => {
+        const target = await r.users.byId(id);
+        if (!target || target.deleted) throw notFound("participant");
+        authorize(actor, "participant.delete");
+        const now = clock.now();
+        const { user, event } = deleteProfile(actor, target, d.hasher.sha256Hex(id), now);
+        for (const team of await r.teams.ofParticipant(id)) {
+          team.forgetDeleted(await loadJam(r, await r.jams.byId(team.state.jamId)), id, now);
+          await r.teams.save(team);
+        }
+        // MemberLeft events first, then ParticipantDeleted (domain.md §9.1)
+        await r.users.erase(user, event);
       });
     },
 

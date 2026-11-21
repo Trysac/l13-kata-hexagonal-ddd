@@ -1,6 +1,8 @@
 // Layered control — data access layer. Plain Kysely queries over the shared schema; services pass
 // the transaction in. No ports, no mapping layer: rows are mapped where they are used.
-import type { Kysely, Transaction } from "kysely";
+import { sql, type Kysely, type Transaction } from "kysely";
+import { issuesTokenFor, pseudonymizeBody, type StoredResponse } from "#shared/chassis.ts";
+import { IDEMPOTENCY_TTL_MS } from "#shared/http.ts";
 import { json, type DB, type JamExtensionRow } from "#shared/db.ts";
 
 export type Tx = Kysely<DB> | Transaction<DB>;
@@ -10,6 +12,8 @@ export interface UserRow {
   handle: string;
   role: "organizer" | "participant" | "judge";
   judge_type: "staff" | "guest" | null;
+  /** CS5 */
+  deleted: boolean;
 }
 export interface JamRow {
   id: string;
@@ -46,21 +50,34 @@ export const users = {
   byHandle: (tx: Tx, handle: string) =>
     tx
       .selectFrom("users")
-      .select(["id", "handle", "role", "judge_type"])
+      .select(["id", "handle", "role", "judge_type", "deleted"])
       .where("handle", "=", handle)
       .executeTakeFirst(),
   byId: (tx: Tx, id: string) =>
     tx
       .selectFrom("users")
-      .select(["id", "handle", "role", "judge_type"])
+      .select(["id", "handle", "role", "judge_type", "deleted"])
       .where("id", "=", id)
       .executeTakeFirst(),
   insert: (tx: Tx, u: UserRow) => tx.insertInto("users").values(u).execute(),
   setJudgeType: (tx: Tx, id: string, judgeType: "staff" | "guest") =>
     tx.updateTable("users").set({ judge_type: judgeType }).where("id", "=", id).execute(),
+  /** CS5: the handle is overwritten by the pseudonym, freeing the original. */
+  pseudonymize: (tx: Tx, id: string, pseudonym: string) =>
+    tx
+      .updateTable("users")
+      .set({ handle: pseudonym, deleted: true })
+      .where("id", "=", id)
+      .execute(),
   count: async (tx: Tx) =>
     Number(
-      (await tx.selectFrom("users").select(tx.fn.countAll().as("n")).executeTakeFirstOrThrow()).n,
+      (
+        await tx
+          .selectFrom("users")
+          .select(tx.fn.countAll().as("n"))
+          .where("deleted", "=", false)
+          .executeTakeFirstOrThrow()
+      ).n,
     ),
 };
 
@@ -207,6 +224,29 @@ export const teams = {
       .where("team_id", "=", teamId)
       .where("participant_id", "=", participantId)
       .where("active", "=", true)
+      .execute(),
+  /** CS5: teams the participant is or was a member of, with their jam, oldest first. */
+  ofParticipant: (tx: Tx, participantId: string) =>
+    tx
+      .selectFrom("teams")
+      .select(["teams.id", "teams.jam_id", "teams.captain_id"])
+      .where((eb) =>
+        eb.exists(
+          eb
+            .selectFrom("memberships")
+            .select("memberships.seq")
+            .whereRef("memberships.team_id", "=", "teams.id")
+            .where("memberships.participant_id", "=", participantId),
+        ),
+      )
+      .orderBy("teams.seq")
+      .execute(),
+  /** CS5: erases every membership row (active or former) of the participant in the team. */
+  eraseMemberships: (tx: Tx, teamId: string, participantId: string) =>
+    tx
+      .deleteFrom("memberships")
+      .where("team_id", "=", teamId)
+      .where("participant_id", "=", participantId)
       .execute(),
   count: async (tx: Tx) =>
     Number(
@@ -558,12 +598,38 @@ export const webhookDeliveries = {
 export const idempotencyKeys = {
   get: (tx: Tx, scope: string) =>
     tx.selectFrom("idempotency_keys").selectAll().where("scope", "=", scope).executeTakeFirst(),
-  put: (tx: Tx, scope: string, hash: string, response: unknown, at: number) =>
-    tx
+  put: async (tx: Tx, scope: string, hash: string, response: unknown, at: number) => {
+    // expired keys are never replayed; drop them so stored bodies do not outlive the window
+    await tx
+      .deleteFrom("idempotency_keys")
+      .where("created_ms", "<", at - IDEMPOTENCY_TTL_MS)
+      .execute();
+    await tx
       .insertInto("idempotency_keys")
       .values({ scope, hash, response: json(response), created_ms: at })
       .onConflict((oc) =>
         oc.column("scope").doUpdateSet({ hash, response: json(response), created_ms: at }),
       )
-      .execute(),
+      .execute();
+  },
+  /** CS5 (I9): rewrites the stored responses that mention the participant. */
+  pseudonymize: async (tx: Tx, participantId: string, pseudonym: string) => {
+    const rows = await tx
+      .selectFrom("idempotency_keys")
+      .select(["scope", "response"])
+      .where(sql<boolean>`response::text like ${"%" + participantId + "%"}`)
+      .execute();
+    for (const row of rows) {
+      const stored = row.response as unknown as StoredResponse;
+      if (issuesTokenFor(stored.res.body, participantId)) {
+        await tx.deleteFrom("idempotency_keys").where("scope", "=", row.scope).execute();
+        continue;
+      }
+      await tx
+        .updateTable("idempotency_keys")
+        .set({ response: json(pseudonymizeBody(row.response, participantId, pseudonym)) })
+        .where("scope", "=", row.scope)
+        .execute();
+    }
+  },
 };

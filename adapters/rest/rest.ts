@@ -64,7 +64,7 @@ export function registerRest(c: Chassis<User>, uc: UseCases): void {
           accessToken: c.issuer().issue(user.id, user.role, user.handle),
           tokenType: "Bearer",
           expiresIn: 3600,
-          user: { ...user, deleted: false },
+          user,
         },
       };
     },
@@ -275,4 +275,8 @@ export function registerRest(c: Chassis<User>, uc: UseCases): void {
     status: 200,
     body: await uc.participant(ctx.params.participantId!),
   }));
+  route("DELETE", "/api/v1/participants/:participantId", { auth: true }, async (ctx) => {
+    await uc.deleteParticipant(unit(ctx), me(ctx), ctx.params.participantId!);
+    return { status: 204 };
+  });
 }

@@ -96,6 +96,20 @@ export class Team extends AggregateRoot {
     }
     if (!this.isMember(participantId)) throw new DomainError("not-found", "member not found");
     jam.assertTeamsOpen();
+    this.removeMember(participantId, now);
+  }
+
+  /**
+   * CS5, I9: a deleted participant leaves the teams of jams still open for teams (registration or
+   * running) and is forgotten there; in later phases the membership stays and shows the pseudonym.
+   */
+  forgetDeleted(jam: Jam, participantId: string, now: Temporal.Instant): void {
+    if (jam.phase !== "registration" && jam.phase !== "running") return;
+    if (this.isMember(participantId)) this.removeMember(participantId, now);
+    this.s.everMembers.delete(participantId);
+  }
+
+  private removeMember(participantId: string, now: Temporal.Instant): void {
     this.s.members = this.s.members.filter((m) => m.participantId !== participantId);
     if (this.s.captainId === participantId)
       this.s.captainId = this.s.members[0]?.participantId ?? null;

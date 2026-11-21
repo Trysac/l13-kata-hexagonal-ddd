@@ -23,6 +23,11 @@ export interface SecretGenerator {
   generate(): string;
 }
 
+/** CS5: SHA-256 of a text as lowercase hex (the pseudonym of a deleted profile derives from it). */
+export interface Hasher {
+  sha256Hex(text: string): string;
+}
+
 export interface Page<T> {
   items: T[];
   /** Opaque key of the last item when more items follow; the REST adapter signs it. */
@@ -39,6 +44,8 @@ export interface UserRepository {
   add(user: User): Promise<void>;
   /** CS2: a judge's type can change when the handle is claimed again. */
   update(user: User): Promise<void>;
+  /** CS5: replaces the profile by its pseudonymized form (the old handle is gone and free) and stores the event in the outbox. */
+  erase(user: User, event: DomainEvent): Promise<void>;
 }
 
 /** `save` checks the aggregate version (409 concurrent-modification) and stores its pending events in the outbox, in the same transaction. */
@@ -55,6 +62,8 @@ export interface TeamRepository {
   /** Batch read (one query in SQL); unknown ids are skipped, order is not guaranteed. */
   byIds(ids: readonly string[]): Promise<Team[]>;
   activeTeamOf(jamId: string, participantId: string): Promise<string | null>;
+  /** CS5: teams the participant is or ever was a member of, oldest first. */
+  ofParticipant(participantId: string): Promise<Team[]>;
   nameTaken(jamId: string, name: string): Promise<boolean>;
   save(team: Team): Promise<void>;
 }
