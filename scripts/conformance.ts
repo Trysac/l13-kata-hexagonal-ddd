@@ -1,11 +1,13 @@
 // Runs the vendored KataJam acceptance suite (vendor/katajam-spec, spec-v1.0.0) against one of the
 // implementations, started in process twice: in test mode and without it (prod-mode check).
 //   node scripts/conformance.ts --app control|hexagonal [--suite base|cs|all] [--store pglite|memory]
+// The gate runs --suite all: the base suite plus every change scenario listed in kata.config.json.
 import { spawn } from "node:child_process";
 import { cpSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { repoRoot } from "./lib/tools.ts";
+import { appliedChangeScenarios, CHANGE_SCENARIOS } from "../packages/shared/src/kata-config.ts";
 
 const { values } = parseArgs({
   options: {
@@ -45,36 +47,52 @@ async function start(testMode: boolean, port: number) {
 const closeTest = await start(true, ports[0]);
 const closeProd = await start(false, ports[1]);
 const spec = join(repoRoot, "vendor", "katajam-spec");
-const code = await new Promise<number>((resolve) => {
-  const child = spawn(
-    process.execPath,
-    [
-      join(spec, "scripts", "conformance.ts"),
-      "--suite",
-      values.suite!,
-      "--target",
-      `http://127.0.0.1:${ports[0]}`,
-      "--prod-target",
-      `http://127.0.0.1:${ports[1]}`,
-    ],
-    { cwd: spec, stdio: "inherit" },
-  );
-  child.on("exit", (c) => resolve(c ?? 1));
-});
-await closeTest();
-await closeProd();
+const out = join(repoRoot, "reports", values.app!);
+mkdirSync(out, { recursive: true });
 
-// keep the reports of this run next to the app name
-mkdirSync(join(repoRoot, "reports", values.app!), { recursive: true });
-for (const f of [
-  "junit-conformance.xml",
-  "conformance-summary.json",
-  "junit-conformance-prod.xml",
-]) {
-  try {
-    cpSync(join(spec, "reports", f), join(repoRoot, "reports", values.app!, f));
-  } catch {
-    /* a failed run may not produce every report */
+/** One run of the vendored runner; its reports are kept under reports/<app>/ with a label. */
+async function run(label: string, args: string[]): Promise<number> {
+  const code = await new Promise<number>((resolve) => {
+    const child = spawn(
+      process.execPath,
+      [
+        join(spec, "scripts", "conformance.ts"),
+        ...args,
+        "--target",
+        `http://127.0.0.1:${ports![0]}`,
+        "--prod-target",
+        `http://127.0.0.1:${ports![1]}`,
+      ],
+      { cwd: spec, stdio: "inherit" },
+    );
+    child.on("exit", (c) => resolve(c ?? 1));
+  });
+  const suffix = label === "base" ? "" : `-${label}`;
+  for (const f of ["junit-conformance", "conformance-summary", "junit-conformance-prod"]) {
+    const ext = f.startsWith("junit") ? "xml" : "json";
+    try {
+      cpSync(join(spec, "reports", `${f}.${ext}`), join(out, `${f}${suffix}.${ext}`));
+    } catch {
+      /* a failed run may not produce every report */
+    }
+  }
+  return code;
+}
+
+// --suite base: the 46 base scenarios. --suite cs / all: the change scenarios applied so far
+// (kata.config.json); with all five applied, one full run also checks every event type.
+const applied = appliedChangeScenarios();
+let code = 0;
+if (values.suite === "base") code = await run("base", ["--suite", "base"]);
+else if (values.suite === "all" && applied.length === CHANGE_SCENARIOS.length)
+  code = await run("base", ["--suite", "all"]);
+else {
+  if (values.suite === "all") code = await run("base", ["--suite", "base"]);
+  for (const id of applied) {
+    const c = await run(id.toLowerCase(), ["--suite", "cs", "--only", id.toLowerCase()]);
+    code = code || c;
   }
 }
+await closeTest();
+await closeProd();
 process.exit(code);
