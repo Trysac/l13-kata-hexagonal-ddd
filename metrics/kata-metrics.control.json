@@ -1,0 +1,147 @@
+{
+  "schema": "kata-metrics.v1",
+  "kata": {
+    "id": "l13-control-layered",
+    "architecture": "layered",
+    "specVersion": "1.0.0",
+    "commit": "ea7afb3",
+    "measuredAt": "2026-11-21T06:27:15Z",
+    "runner": {
+      "os": "Windows_NT (local development PC)",
+      "cpu": "Intel(R) Core(TM) Ultra 7 258V",
+      "vcpu": 8,
+      "memoryGb": 32,
+      "shared": true
+    }
+  },
+  "conformance": {
+    "hurlPassPct": 100,
+    "hurlTotal": 59,
+    "schemathesisFailures": 0,
+    "raceInvariantsExact": false,
+    "zapHighAlerts": null
+  },
+  "code": {
+    "loc": 2203
+  },
+  "r2": {
+    "conformance": {
+      "hurlPassed": 59,
+      "hurlTotal": 59,
+      "changeScenariosPassed": ["CS1", "CS2", "CS3", "CS4", "CS5"],
+      "eventsChecked": 473,
+      "eventsInvalid": 0,
+      "eventTypesObserved": 14,
+      "webhookSignaturesVerified": 1,
+      "prodModeChecked": true
+    },
+    "load": {
+      "profile": "judging-rush",
+      "runs": 5,
+      "vus": 200,
+      "duration": "5m"
+    },
+    "size": {
+      "locByUnit": {
+        "routes": 385,
+        "services": 1144,
+        "repositories": 606,
+        "composition": 68
+      },
+      "files": 11
+    },
+    "structure": {
+      "dependencyRuleViolations": 0,
+      "cycles": 0
+    },
+    "change": [
+      {
+        "scenario": "CS1",
+        "filesTouched": 3,
+        "linesAdded": 25,
+        "linesDeleted": 3,
+        "testsBroken": 0,
+        "contextsTouched": ["evaluation", "jams"],
+        "ciMinutes": 1.28
+      },
+      {
+        "scenario": "CS2",
+        "filesTouched": 4,
+        "linesAdded": 52,
+        "linesDeleted": 9,
+        "testsBroken": 0,
+        "contextsTouched": ["evaluation", "jams"],
+        "ciMinutes": 1.87
+      },
+      {
+        "scenario": "CS3",
+        "filesTouched": 6,
+        "linesAdded": 217,
+        "linesDeleted": 3,
+        "testsBroken": 0,
+        "contextsTouched": ["notifications"],
+        "ciMinutes": 1.11
+      },
+      {
+        "scenario": "CS4",
+        "filesTouched": 3,
+        "linesAdded": 93,
+        "linesDeleted": 2,
+        "testsBroken": 0,
+        "contextsTouched": ["jams"],
+        "ciMinutes": 2.05
+      },
+      {
+        "scenario": "CS5",
+        "filesTouched": 4,
+        "linesAdded": 168,
+        "linesDeleted": 12,
+        "testsBroken": 0,
+        "contextsTouched": ["teams"],
+        "ciMinutes": 1.36
+      }
+    ]
+  },
+  "pending": [
+    {
+      "metric": "/conformance/schemathesisFailures",
+      "reason": "Schemathesis was not run against this implementation; 0 is a placeholder the schema requires"
+    },
+    {
+      "metric": "/conformance/raceInvariantsExact",
+      "reason": "needs judging-rush (Docker phase D4); false means not verified, not failed"
+    },
+    {
+      "metric": "/conformance/zapHighAlerts",
+      "reason": "ZAP needs Docker (Docker phase)"
+    },
+    {
+      "metric": "/r2/load",
+      "reason": "judging-rush not run: Docker phase D4; the values are the planned profile, not a run"
+    },
+    {
+      "metric": "/runtime",
+      "reason": "p50/p95/p99, RSS and cold start come from D4 (Docker phase)"
+    },
+    {
+      "metric": "/artifact",
+      "reason": "no container image yet (Docker phase D1)"
+    },
+    {
+      "metric": "/factory",
+      "reason": "devlog/sessions.jsonl has no closed session yet; ccusage figures are added at closure"
+    },
+    {
+      "metric": "/r2/quality/mutationScoreCorePct",
+      "reason": "StrykerJS not run in this phase"
+    },
+    {
+      "metric": "/r2/cost",
+      "reason": "derived from D4 throughput (docs/spec/metrics.md)"
+    },
+    {
+      "metric": "/code/coveragePct",
+      "reason": "the control has no unit tests (acceptance suite only); vitest line coverage reaches it only through composition tests"
+    }
+  ]
+}

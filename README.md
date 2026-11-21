@@ -1,0 +1,180 @@
+# Kata hexagonal + DDD — one KataJam core, measured against a layered control
+
+> **Thesis:** ports let the delivery (REST, GraphQL, the browser) and the persistence (PGlite,
+> memory, PostgreSQL) change without touching the domain, and that has a cost in lines and files.
+> This repository builds the same contract twice, hexagonal + tactical DDD and a plain layered
+> control, applies the same five business changes to both and publishes what each one cost.
+
+[Español](README.es.md) · License: MIT · Spec `spec-v1.0.0` · Local gate: `make ci` (no CI minutes are used)
+
+KataJam is a platform to run game jams: phases with deadlines, a hidden theme, teams, versioned
+submissions with an AI-use declaration, weighted ratings with conflicts of interest and a
+Bayesian ranking that is published once. The contract (OpenAPI, AsyncAPI, GraphQL SDL, 46 Hurl
+scenarios, change scenarios CS1-CS5) is vendored read-only from
+[`r2-katajam-spec`](vendor/katajam-spec/) at `spec-v1.0.0`.
+
+> The figures below are valid for this domain, this volume and one local development PC
+> (Intel Core Ultra 7 258V, 8 vCPU, 32 GB, shared with other work). They are single runs; no
+> variance is published yet.
+
+## Browser demo
+
+_Demo link and GIF: to be added with the browser demo._
+
+## Run it
+
+| Command | What it does |
+|---|---|
+| `make setup` | Installs dependencies, the pinned Hurl binary and the `pre-push` hook |
+| `make ci` | Format, lint, types, both dependency rule sets, unit/property/contract tests with coverage, the full acceptance suite on both implementations, gitleaks, audit, OSV, Semgrep |
+| `make server` | Hexagonal server on `127.0.0.1:21300` in test mode (`STORE=memory` for the in-memory adapter) |
+| `make control` | Layered control on `127.0.0.1:21310` in test mode |
+| `make conformance APP=hexagonal` · `APP=control` | The 46 base scenarios plus the prod-mode check against one implementation |
+| `node scripts/conformance.ts --app hexagonal --suite all` | Base suite and the 13 change-scenario files, every event validated |
+| `node scripts/kata-metrics.ts [--suite-timing]` | Recomputes `metrics/kata-metrics*.json` and `metrics/l13-comparison.json` |
+
+Ports: 21300 (kata), 21310 (control), 21320 (browser demo), all on `127.0.0.1`. No Docker is
+needed; the database is PGlite (PostgreSQL compiled to WASM, ADR-0006).
+
+## Architecture
+
+```mermaid
+flowchart LR
+  subgraph Primary adapters
+    REST[REST · Fastify 5] --> UC
+    GQL[GraphQL · Yoga 6] --> UC
+    SW[Service worker · browser] --> UC
+  end
+  subgraph Core
+    UC[application · use cases, ports, permissions, views] --> DOM[domain · aggregates, invariants, events]
+  end
+  subgraph Secondary adapters
+    UC --> SQL[(SQL · Kysely on PGlite / PostgreSQL)]
+    UC --> MEM[(Memory)]
+    UC --> OUT[Outbox dispatcher] --> NOTI[Webhook HMAC · e-mail log · cache pseudonymizer]
+  end
+  CTRL[apps/control-layered · routes → services → repositories] -.same contract, same schema.-> SQL
+  SHARED[packages/shared · chassis, tokens, schema] -.technical only.-> REST
+  SHARED -.-> CTRL
+```
+
+| Path | Role |
+|---|---|
+| `packages/domain` | Aggregates Jam, Team, Submission, Ballot, ResultSheet, WebhookSubscription, User; imports nothing but itself |
+| `packages/application` | Use cases, driven ports, permission table, views; imports only the domain |
+| `adapters/{rest,graphql,sw}` | Primary adapters |
+| `adapters/{sql,memory,notifications}` | Secondary adapters; `sql` and `memory` pass the same port contract suite |
+| `apps/server` | Composition root of the hexagonal server |
+| `apps/control-layered` | The control: routes, services, Kysely repositories, no ports |
+| `packages/shared` | Technical platform used by both (ADR-0007) |
+
+The rules are enforced in `make ci` by [`.dependency-cruiser.cjs`](.dependency-cruiser.cjs)
+(hexagonal names) and [`.dependency-cruiser.clean.cjs`](.dependency-cruiser.clean.cjs) (Clean
+Architecture names, ADR-0003). Decisions: [`docs/adr/`](docs/adr/).
+
+## Hexagonal vs control
+
+Sources: `metrics/l13-comparison.json` and `metrics/kata-metrics*.json` (written by
+`node scripts/kata-metrics.ts` at commit `ea7afb3`), `metrics/cs/cs1.json`…`cs5.json` (written by
+`scripts/cs-measure.ts` from each change diff). LOC = code lines without blanks or comment-only
+lines, tests excluded.
+
+### Size
+
+| | Hexagonal | Control |
+|---|---|---|
+| Code LOC, same features as the control (REST, SQL, memory, outbox, webhooks) | 3,427 in 21 files | 2,203 in 11 files |
+| of which domain / application | 1,107 / 760 | — (rules live in 8 service files, 1,144) |
+| of which adapters / composition | 1,449 / 111 | routes 385 · repositories 606 · composition 68 |
+| GraphQL adapter (the control has none) | 273 | — |
+| "Ceremony": ports + mappers + views + wiring | **430** (101 + 126 + 92 + 111) | **162** (0 + 0 + 94 + 68) |
+| Test code | 1,697 lines in 9 files | 0 (acceptance suite only) |
+| Shared technical platform (both use it) | 932 TS + 149 SQL | same |
+| Dependency-rule violations, both rule sets | 0 | 0 |
+
+The browser adapter and demo are counted apart in `metrics/l13-comparison.json`.
+
+### Change scenarios
+
+| CS | Change | Hexagonal files (+/−) | Control files (+/−) | Tests broken (hex / control) | Contexts (hex / control) |
+|---|---|---|---|---|---|
+| CS1 | AI-usage criterion | 6 (+38/−8) | 3 (+25/−3) | 0 / 0 | evaluation, jams, submissions / evaluation, jams |
+| CS2 | Judge weight by judge type | 9 (+88/−27) | 4 (+52/−9) | 2 / 0 | evaluation, identity, jams / evaluation, jams |
+| CS3 | HMAC-signed webhook | 9 (+352/−4) | 6 (+217/−3) | 0 / 0 | notifications / notifications |
+| CS4 | Deadline extension across time zones | 7 (+116/−3) | 3 (+93/−2) | 0 / 0 | jams / jams |
+| CS5 | Participant deletion (I9) | 9 (+177/−19) | 4 (+168/−12) | 2 / 0 | identity, teams / teams |
+| **Total** | | **40 (+771/−61)** | **20 (+555/−29)** | **4 / 0** | |
+
+Hexagonal files by layer over the five scenarios: domain 12, application 13, adapters 13,
+composition 2. Shared-platform changes (schema, chassis) are counted apart in each
+`metrics/cs/*.json` and charged to neither side. Each scenario was applied by one writer agent,
+hexagonal side first, and passed `make ci` on the first attempt except CS5 (2 attempts).
+
+### Other measurements
+
+| Measurement | Result | Source |
+|---|---|---|
+| Full acceptance suite (59 files, test and prod mode), hexagonal on memory | 3.8 s | `metrics/l13-comparison.json` `acceptanceSuite` |
+| Same, hexagonal on PGlite / control on PGlite | 12.7 s / 11.9 s | same |
+| "Submission detail" screen, REST | 2 requests, 1,271 response bytes (555 of them the generated cover SVG) | `submissionDetailScreen` |
+| Same screen, GraphQL | 1 request, 415 response bytes, 242 request bytes | same |
+| In-process p50 / p95, REST vs GraphQL (200 sequential screens, no network) | 5.1 / 7.8 ms vs 3.9 / 6.5 ms | same; not a load figure |
+| SQL data statements: submission detail / jam page with N submissions | 4 / 6 for N = 2 and 8 | `test/graphql-on-sql.test.ts` |
+| Line coverage: domain / application / whole hexagonal side | 98.05 % / 87.55 % / 89.94 % | `coverage/coverage-summary.json` of the last `make ci` |
+| CloudEvents validated over the full suite | 473 per implementation, 14 of 14 types, 0 invalid | `reports/*/conformance-summary.json` |
+
+p95 under load, RSS, cold start and image size wait for the Docker phase (see below); they are
+listed under `pending` in `metrics/kata-metrics.json`.
+
+## What the numbers say
+
+- **The rules found a real defect in the control on day one.** dependency-cruiser reported a
+  service cycle (`jam-service` ↔ `results-service`): in layers, nothing stops services from
+  calling each other (devlog E105). The hexagonal core cannot form that cycle: the use case
+  settles the phase consequences and the domain has no outward imports.
+- **The N+1 was not GraphQL's.** Adding GraphQL exposed one team per submission, one user per
+  member and one jam per row, but those loops were in the use cases REST already used. The fix
+  went into the ports (batch loads), so both adapters got it (ADR-0005). The jam page stays at 6
+  statements, above the sheet's 4, because each use case reloads the jam.
+- **Each business change cost the hexagonal side about twice the files and 1.4 times the lines.**
+  The rule lives where its data lives (CS1: the jam knows the criteria, the submission knows the
+  AI use, the ballot asks both), and every new field crosses domain, application and the SQL
+  mapping. The control put CS2's judge-type rule in `routes.ts`, next to the demo-token rule,
+  because there was no user service: layers let a rule land in the controller.
+- **The only broken tests were the hexagonal port contracts**, when a value object gained a field
+  (CS2 `judgeType`, CS5 `deleted`). The control broke none because it has no tests of its own; it
+  relies on the acceptance suite, which both pass. The hexagonal side also added 1,032 lines of
+  tests across the five scenarios; the control added none.
+- **CS5 showed that a cache is a projection.** Erasing a participant left the handle inside the
+  stored idempotent responses, JWT payloads included, in both implementations; an independent
+  verifier found it (devlog E112). The hexagonal fix is one more notifier on `ParticipantDeleted`;
+  the control does it in the same transaction.
+- **Ceremony is real and bounded:** 430 code lines of ports, mappers, views and wiring against
+  162 in the control; in exchange, the same core runs on memory (3.8 s for the whole suite) and on
+  PGlite (12.7 s) without a line of domain change.
+
+## When NOT to use hexagonal
+
+- **CRUD without rules.** If the requests map to tables and back, the ports and mappers are pure
+  cost: here they are 430 code lines before any rule.
+- **One person with a short deadline.** The control reached green with half the files per
+  change. Its weakness (rules landing in controllers, services calling each other) shows up over
+  time and with more people, not in the first weeks.
+- **When nothing will change the delivery or the persistence.** The measured benefit here is that
+  the same core runs on REST, GraphQL, memory, PGlite and the browser. If you will only ever have
+  one REST API on one database, you pay the ceremony and the broken contract tests (4 in five
+  changes) without using what they buy.
+- What the numbers do **not** show yet: the cost of a change made by someone new to the code,
+  and the runtime cost under load. Both are open.
+
+## Docker phase
+
+Status: `needs-miguel` (authorize Docker; RAM estimated 1 GB). PostgreSQL 17 for both
+implementations, the port contract suite on Testcontainers, SMTP on Mailpit and the
+`judging-rush` load runs are listed in [`odd/tasks/docker-phase.md`](odd/tasks/docker-phase.md).
+
+## More
+
+[ADRs](docs/adr/) · [Security](SECURITY.md) · [Changelog](CHANGELOG.md) ·
+[Deploy](docs/deploy.md) · [Development log](devlog/journal.md) · Manifests
+[`katajam.impl.yaml`](katajam.impl.yaml), [`katajam.impl.control.yaml`](katajam.impl.control.yaml)
