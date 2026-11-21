@@ -6,6 +6,7 @@ import type { Role, User } from "#domain/identity/user.ts";
 export type Action =
   | "jam.create"
   | "jam.transition"
+  | "jam.extend"
   | "team.form"
   | "team.join"
   | "team.leave"
@@ -19,6 +20,7 @@ export type Action =
 export const PERMISSIONS: Readonly<Record<Action, readonly Role[]>> = {
   "jam.create": ["organizer"],
   "jam.transition": ["organizer"],
+  "jam.extend": ["organizer"],
   "team.form": ["participant"],
   "team.join": ["participant"],
   "team.leave": ["participant"],

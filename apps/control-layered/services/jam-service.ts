@@ -61,6 +61,7 @@ export async function jamView(tx: Tx, jam: JamRow, viewer: UserRow | null) {
       submissionDeadline: iso(fromDate(jam.submission_deadline)),
       judgingEndsAt: iso(fromDate(jam.judging_ends_at)),
     },
+    extensions: jam.extensions,
     createdAt: iso(fromDate(jam.created_at)),
   };
 }
@@ -265,6 +266,58 @@ export async function transition(
   jam = await enter(s, tx, rc, jam, to, "manual", s.clock.now());
   jam = await loadJamById(s, tx, rc, jam.id);
   return jamView(tx, jam, actor);
+}
+
+export interface ExtendBy {
+  days?: number;
+  hours?: number;
+  minutes?: number;
+}
+
+/**
+ * CS4: the owner extends the deadline before submissions close; judging moves by the same amount.
+ * Days are calendar days in the jam time zone (wall clock kept across DST), then hours and minutes.
+ */
+export async function extendDeadline(
+  s: Services,
+  tx: Tx,
+  rc: RequestContext,
+  actor: UserRow,
+  slug: string,
+  extendBy: ExtendBy,
+  reason: string,
+) {
+  const jam = await loadJam(s, tx, rc, slug);
+  if (actor.id !== jam.owner_id)
+    throw new Problem(403, "forbidden", "only the owner changes the jam");
+  if (phaseIndex(jam.phase) > phaseIndex("running"))
+    throw new Problem(409, "extension-not-allowed", `jam is ${jam.phase}`);
+  if (!((extendBy.days ?? 0) > 0 || (extendBy.hours ?? 0) > 0 || (extendBy.minutes ?? 0) > 0))
+    throw invalid("/extendBy", "an extension needs a unit above zero");
+  const shift = (d: Date) =>
+    fromDate(d)
+      .toZonedDateTimeISO(jam.time_zone)
+      .add({ days: extendBy.days ?? 0 })
+      .add({ hours: extendBy.hours ?? 0, minutes: extendBy.minutes ?? 0 })
+      .toInstant();
+  const now = s.clock.now();
+  const deadline = shift(jam.submission_deadline);
+  const judgingEndsAt = shift(jam.judging_ends_at);
+  await jams.extend(tx, jam.id, toDate(deadline), toDate(judgingEndsAt), [
+    ...jam.extensions,
+    { extendBy, reason, at: iso(now) },
+  ]);
+  const view = await jamView(tx, await jams.byId(tx, jam.id), actor);
+  await emit(
+    tx,
+    rc,
+    "jams",
+    "DeadlineExtended",
+    jam.id,
+    { jamId: jam.id, slug: jam.slug, extendBy, reason, schedule: view.schedule },
+    now,
+  );
+  return view;
 }
 
 export async function listJams(

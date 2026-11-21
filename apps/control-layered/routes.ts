@@ -22,11 +22,13 @@ import {
 } from "./services/evaluation-service.ts";
 import {
   createJam,
+  extendDeadline,
   jamView,
   listJams,
   loadJam,
   transition,
   type CreateJamInput,
+  type ExtendBy,
 } from "./services/jam-service.ts";
 import { leaderboard } from "./services/results-service.ts";
 import {
@@ -172,6 +174,28 @@ export function registerRoutes(s: Services, c: Chassis<UserRow>): void {
         ),
       ),
     }),
+  );
+  c.route(
+    "POST",
+    "/api/v1/jams/:slug/deadline-extensions",
+    { schema: "jam-requests.schema.json#/$defs/DeadlineExtension", auth: true },
+    async (ctx) => {
+      const b = ctx.body as { extendBy: ExtendBy; reason: string };
+      return {
+        status: 200,
+        body: await tx((t) =>
+          extendDeadline(
+            s,
+            t,
+            rc(ctx.traceparent),
+            me(ctx.user),
+            ctx.params.slug!,
+            b.extendBy,
+            b.reason,
+          ),
+        ),
+      };
+    },
   );
 
   c.route(

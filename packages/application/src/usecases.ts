@@ -9,7 +9,7 @@ import {
   type Role,
   type User,
 } from "#domain/identity/user.ts";
-import { Jam, type NewJam, type Transition } from "#domain/jams/jam.ts";
+import { Jam, type ExtendBy, type NewJam, type Transition } from "#domain/jams/jam.ts";
 import type { Phase } from "#domain/jams/phase.ts";
 import { Team } from "#domain/teams/team.ts";
 import {
@@ -202,6 +202,23 @@ export function createUseCases(d: Dependencies) {
       return uow.run(ctx, async (r) => {
         const jam = await loadJam(r, await r.jams.bySlug(slug));
         await settle(r, jam, jam.advance(actor.id, to, clock.now()));
+        return jamView(jam, actor.id);
+      });
+    },
+
+    /** CS4 */
+    async extendDeadline(
+      ctx: UnitContext,
+      actor: User,
+      slug: string,
+      extendBy: ExtendBy,
+      reason: string,
+    ) {
+      authorize(actor, "jam.extend");
+      return uow.run(ctx, async (r) => {
+        const jam = await loadJam(r, await r.jams.bySlug(slug));
+        jam.extendDeadline(actor.id, extendBy, reason, clock.now());
+        await r.jams.save(jam);
         return jamView(jam, actor.id);
       });
     },
