@@ -1,0 +1,93 @@
+{
+  "schema": "l13-cs-measure.v1",
+  "change": "CS2",
+  "base": "main",
+  "head": "fa48b1b",
+  "hexagonal": {
+    "files_touched": 9,
+    "lines_added": 88,
+    "lines_deleted": 27,
+    "contexts_touched": [
+      "evaluation",
+      "identity",
+      "jams"
+    ],
+    "files": [
+      "adapters/memory/memory-store.ts",
+      "adapters/rest/rest.ts",
+      "adapters/sql/sql-store.ts",
+      "packages/application/src/ports.ts",
+      "packages/application/src/usecases.ts",
+      "packages/application/src/views.ts",
+      "packages/domain/src/identity/user.ts",
+      "packages/domain/src/jams/jam.ts",
+      "packages/domain/src/judging/ballot.ts"
+    ],
+    "tests": {
+      "files_touched": 2,
+      "lines_added": 97,
+      "lines_deleted": 2,
+      "contexts_touched": [],
+      "files": [
+        "packages/application/test/contracts/unit-of-work.contract.ts",
+        "packages/domain/test/aggregates.test.ts"
+      ]
+    },
+    "tests_broken_before_fix": 2
+  },
+  "control": {
+    "files_touched": 4,
+    "lines_added": 52,
+    "lines_deleted": 9,
+    "contexts_touched": [
+      "evaluation",
+      "jams"
+    ],
+    "files": [
+      "apps/control-layered/repositories.ts",
+      "apps/control-layered/routes.ts",
+      "apps/control-layered/services/evaluation-service.ts",
+      "apps/control-layered/services/jam-service.ts"
+    ],
+    "tests": {
+      "files_touched": 0,
+      "lines_added": 0,
+      "lines_deleted": 0,
+      "contexts_touched": [],
+      "files": []
+    },
+    "tests_broken_before_fix": 0
+  },
+  "shared": {
+    "files_touched": 2,
+    "lines_added": 7,
+    "lines_deleted": 1,
+    "contexts_touched": [],
+    "files": [
+      "packages/shared/src/db.ts",
+      "packages/shared/src/schema.sql"
+    ]
+  },
+  "shared_tests": {
+    "files_touched": 0,
+    "lines_added": 0,
+    "lines_deleted": 0,
+    "contexts_touched": [],
+    "files": []
+  },
+  "tooling": {
+    "files_touched": 1,
+    "lines_added": 1,
+    "lines_deleted": 1,
+    "contexts_touched": [],
+    "files": [
+      "kata.config.json"
+    ]
+  },
+  "ci_minutes": 1.87,
+  "factory": {
+    "attempts_to_green": 1,
+    "human_interventions": 0
+  },
+  "notes": "writer subagent: 166532 tokens, 37 tool uses, 8.6 min; hexagonal applied first; broken: users contract assertion on memory and SQL (User gained judgeType); re-claiming a judge handle retypes it (oracle behaviour) and added users.update to the port"
+}
