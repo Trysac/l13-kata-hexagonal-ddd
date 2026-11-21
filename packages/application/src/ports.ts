@@ -1,0 +1,112 @@
+// Driven ports of the application. Every port has a contract suite (packages/application/test/
+// contracts) that runs against every adapter: memory and SQL (PGlite now, PostgreSQL in the
+// Docker phase).
+import type { User } from "#domain/identity/user.ts";
+import type { Jam } from "#domain/jams/jam.ts";
+import type { Team } from "#domain/teams/team.ts";
+import type { Submission } from "#domain/submissions/submission.ts";
+import type { Ballot, BallotState, Conflict } from "#domain/judging/ballot.ts";
+import type { ResultSheet } from "#domain/results/result-sheet.ts";
+import type { DomainEvent } from "#domain/shared/domain.ts";
+
+export interface Clock {
+  now(): Temporal.Instant;
+}
+
+export interface IdGenerator {
+  next(prefix: string): string;
+}
+
+export interface Page<T> {
+  items: T[];
+  /** Opaque key of the last item when more items follow; the REST adapter signs it. */
+  lastKey: string | null;
+}
+
+export interface UserRepository {
+  byId(id: string): Promise<User | null>;
+  byHandle(handle: string): Promise<User | null>;
+  add(user: User): Promise<void>;
+}
+
+/** `save` checks the aggregate version (409 concurrent-modification) and stores its pending events in the outbox, in the same transaction. */
+export interface JamRepository {
+  bySlug(slug: string): Promise<Jam | null>;
+  byId(id: string): Promise<Jam>;
+  /** Newest first (creation order). */
+  page(afterKey: string | null, limit: number): Promise<Page<Jam>>;
+  save(jam: Jam): Promise<void>;
+}
+
+export interface TeamRepository {
+  byId(id: string): Promise<Team | null>;
+  activeTeamOf(jamId: string, participantId: string): Promise<string | null>;
+  nameTaken(jamId: string, name: string): Promise<boolean>;
+  save(team: Team): Promise<void>;
+}
+
+export interface SubmissionRepository {
+  byId(id: string): Promise<Submission | null>;
+  byTeam(teamId: string): Promise<Submission | null>;
+  /** Oldest first (creation order). */
+  ofJam(jamId: string): Promise<Submission[]>;
+  page(jamId: string, afterKey: string | null, limit: number): Promise<Page<Submission>>;
+  save(submission: Submission): Promise<void>;
+}
+
+export interface BallotRepository {
+  get(submissionId: string, raterId: string): Promise<Ballot | null>;
+  ofJam(jamId: string): Promise<BallotState[]>;
+  save(ballot: Ballot): Promise<void>;
+  /** Removes the ballot and stores its pending events (the withdrawal). */
+  remove(ballot: Ballot): Promise<void>;
+}
+
+export interface ConflictRepository {
+  exists(submissionId: string, raterId: string): Promise<boolean>;
+  add(conflict: Conflict): Promise<void>;
+}
+
+export interface ResultsRepository {
+  get(jamId: string): Promise<ResultSheet | null>;
+  save(sheet: ResultSheet): Promise<void>;
+}
+
+export interface Repositories {
+  users: UserRepository;
+  jams: JamRepository;
+  teams: TeamRepository;
+  submissions: SubmissionRepository;
+  ballots: BallotRepository;
+  conflicts: ConflictRepository;
+  results: ResultsRepository;
+}
+
+export interface UnitContext {
+  /** W3C trace context of the request; copied into every event of the unit. */
+  traceparent?: string;
+}
+
+/** One transaction: all or nothing, events included (transactional outbox). */
+export interface UnitOfWork {
+  run<T>(ctx: UnitContext, work: (r: Repositories) => Promise<T>): Promise<T>;
+}
+
+/** An event as stored in the outbox, with its CloudEvent envelope. */
+export interface StoredEvent {
+  seq: number;
+  event: Record<string, unknown>;
+}
+
+export interface EventLog {
+  after(seq: number): Promise<StoredEvent[]>;
+  undispatched(): Promise<StoredEvent[]>;
+  markDispatched(seq: number): Promise<void>;
+}
+
+/** Integration side: e-mail and webhooks. Called by the outbox dispatcher after commit. */
+export interface Notifier {
+  notify(event: Record<string, unknown>): Promise<void>;
+}
+
+export type { DomainEvent };
