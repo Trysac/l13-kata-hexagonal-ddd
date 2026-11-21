@@ -94,3 +94,20 @@
   with a default and there is no deployed database yet (schema applied fresh), so no verifier.
 - Advisory (spec gap, kept as the oracle): a `days` shift across a fall-back change can shrink
   the gap between deadline + grace and judgingEndsAt by up to 1 h; the order is not re-checked.
+
+## 2026-11-21 · T9 CS5 (participant deletion)
+
+- Writer: 222,330 tokens, 56 tool uses, 12.2 min. Full suite green on the three runs with
+  14/14 event types (473 CloudEvents, 0 invalid).
+- Measured with the fixes (metrics/cs/cs5.json). Hexagonal needed a Hasher port (the core may
+  not import node:crypto) and broke the users contract test on both adapters again (User gained
+  `deleted`); the control passed on its first compiling change.
+- Risk: item 1 (overwrites and deletes stored personal data) and item 2 (token revocation), so
+  an independent verifier ran (187,987 + 201,212 tokens). It found B1 (E112): the idempotency
+  caches kept the handle, in both implementations. Two bounded corrections closed it; the
+  regression test reproduces the verifier's evidence, JWT payloads included.
+- Advisories kept (not fixed): MemberLeft order across several open jams follows team creation
+  (the oracle uses jam creation; §9.1 does not fix it); deletion refreshes only the user's jams;
+  the forbidden detail text differs between the implementations (same status and code);
+  a deleted user's keyed DELETE replay is 401 (authentication runs first, as the oracle);
+  PGlite keeps dead tuples until VACUUM.

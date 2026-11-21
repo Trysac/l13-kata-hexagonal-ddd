@@ -1,6 +1,6 @@
 # Kata hexagonal + DDD — state
 
-Last update: 2026-11-21 (CS1-CS4 applied and measured on both implementations)
+Last update: 2026-11-21 (CS1-CS5 applied, measured and verified on both implementations)
 Phase: F1 — Layered control and hexagonal core passing the KataJam suite, CS1-CS5 measured
 
 ## Waiting on Miguel
@@ -10,7 +10,7 @@ Phase: F1 — Layered control and hexagonal core passing the KataJam suite, CS1-
 - none
 
 ## Next step
-- Change scenario CS5 on both implementations, measured (odd/tasks/l13.md T9).
+- Metrics, docs, ADRs, reviews and release (odd/tasks/l13.md T10-T11).
 
 ## Blocks
 | Block | Content | Status | Verify |
