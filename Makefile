@@ -5,7 +5,7 @@ PNPM ?= npx -y pnpm@10.34.9
 APP ?= hexagonal
 export PNPM
 
-.PHONY: help setup ci lint typecheck test conformance server control demo demo-serve report validate-manifest docker-phase
+.PHONY: help setup ci lint typecheck test mutation conformance server control demo demo-serve report validate-manifest docker-phase
 
 help: ## List targets
 	@grep -hE '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*?## "}{printf "  %-20s %s\n", $$1, $$2}'
@@ -27,6 +27,9 @@ typecheck: ## TypeScript 7 type check
 
 test: ## Unit, property and port contract tests with coverage
 	$(PNPM) exec vitest run --coverage
+
+mutation: ## StrykerJS on packages/domain (several minutes; not part of make ci); report in reports/mutation/
+	VITEST_SCOPE=core $(PNPM) exec stryker run stryker.config.mjs
 
 conformance: ## KataJam suite against APP=hexagonal|control (base + CS that the app implements)
 	node scripts/conformance.ts --app $(APP) --suite base

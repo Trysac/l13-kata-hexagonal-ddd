@@ -1,7 +1,7 @@
 # ADR-0005: GraphQL is one more primary adapter over the same use cases
 
 - Status: accepted
-- Date: 2026-11-20
+- Date: 2026-11-20 (review fixes recorded 2026-11-21)
 - Deciders: L13 principal engineer (agent) · `revisable-por-miguel` (statement budget of the jam page)
 
 ## Context and problem statement
@@ -29,6 +29,28 @@ implements depth (longest field chain, fragments inlined) and cost (1 per field,
 multiply by `first`); introspection is off outside test mode. Resolvers call the same use cases
 and the same permission table as REST, so errors carry the same codes.
 
+**Validation is linear in the document** (security review M1). The first version inlined every
+fragment spread again on every visit, so a chain of fragments that each spread the next one twice
+doubled the work per fragment (24 fragments, under 1 KB, blocked the event loop 16.6 s in the
+review's probe). Now:
+
+- each fragment is measured once per rule and memoized;
+- the walk saturates at `limit + 1`, so it stops as soon as the limit is exceeded;
+- the parser runs with `maxTokens` 2,000 (`MAX_TOKENS` in `limits.ts`), which bounds the work
+  before validation starts;
+- the error text states only the limit (`query cost exceeds the limit of 1000`), never the
+  measured value.
+
+A 30-fragment doubling chain is rejected in about 18 ms (before the fix it did not finish in
+2 minutes; [resolution](../reviews/2026-11-21-resolution.md), security M1); the regression test
+asserts under 100 ms (`test/core-review-fixes.test.ts` "sec-M1").
+
+**GraphQL reads are not stored under an `Idempotency-Key`** (security review M2, code review
+m4). A query chooses its own shape (`members { handle }`, aliases), so a stored read could keep a
+deleted participant's handle where the CS5 pseudonymizer cannot recognize it. Only mutations are
+stored, and never one that failed with `concurrent-modification` (`storableResponse` in
+`adapters/graphql/graphql.ts`). A replayed query runs again.
+
 ## Consequences
 
 - Cost on the core: 2 port methods (`users.byIds`, `teams.byIds`), 1 page field and 2 use cases
@@ -52,4 +74,5 @@ and the same permission table as REST, so errors carry the same codes.
 
 ## Validation
 
-`make ci` (`test/graphql-on-sql.test.ts`, `test/server-graphql.test.ts`).
+`make ci` (`test/graphql-on-sql.test.ts`, `test/server-graphql.test.ts`,
+`test/core-review-fixes.test.ts` "sec-M1" and "sec-M2", `test/cs5-idempotency-cache.test.ts`).

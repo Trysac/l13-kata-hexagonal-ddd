@@ -85,30 +85,77 @@ export function pseudonymizeBody(
   return out;
 }
 
+/** Caps of the in-memory idempotency store: entries and total stored bytes (security review m4). */
+export const IDEMPOTENCY_MAX_ENTRIES = 10_000;
+export const IDEMPOTENCY_MAX_BYTES = 32 * 1024 * 1024;
+
+const sizeOf = (entry: StoredResponse) =>
+  Buffer.byteLength(JSON.stringify(entry.res)) + entry.hash.length;
+
+/**
+ * Idempotency store in process memory. Bounded twice: at most `maxEntries` entries and
+ * `maxBytes` bytes of stored responses (UTF-8 JSON size); expired entries go first, then the
+ * oldest. An entry larger than the byte cap is not stored at all.
+ */
 export class MemoryIdempotencyStore implements IdempotencyStore {
-  private readonly map = new Map<string, StoredResponse>();
+  private readonly map = new Map<string, { entry: StoredResponse; size: number }>();
+  private readonly maxEntries: number;
+  private readonly maxBytes: number;
+  private total = 0;
+
+  constructor(opts: { maxEntries?: number; maxBytes?: number } = {}) {
+    this.maxEntries = opts.maxEntries ?? IDEMPOTENCY_MAX_ENTRIES;
+    this.maxBytes = opts.maxBytes ?? IDEMPOTENCY_MAX_BYTES;
+  }
+
+  /** Bytes currently stored. */
+  get bytes(): number {
+    return this.total;
+  }
+
   async get(scope: string) {
-    return this.map.get(scope) ?? null;
+    return this.map.get(scope)?.entry ?? null;
   }
   async pseudonymize(participantId: string, pseudonym: string) {
-    for (const [scope, entry] of this.map)
-      if (issuesTokenFor(entry.res.body, participantId)) this.map.delete(scope);
-    for (const entry of this.map.values())
-      entry.res = {
-        ...entry.res,
-        body: pseudonymizeBody(entry.res.body, participantId, pseudonym),
+    for (const [scope, { entry }] of this.map)
+      if (issuesTokenFor(entry.res.body, participantId)) this.remove(scope);
+    // a snapshot: re-adding an entry while iterating the Map itself would visit it again
+    for (const [scope, { entry }] of [...this.map]) {
+      const next = {
+        ...entry,
+        res: { ...entry.res, body: pseudonymizeBody(entry.res.body, participantId, pseudonym) },
       };
+      this.remove(scope);
+      this.add(scope, next);
+    }
   }
   async put(scope: string, entry: StoredResponse) {
-    if (this.map.size >= 10_000) {
-      for (const [k, v] of this.map)
-        if (Date.now() - v.at >= IDEMPOTENCY_TTL_MS) this.map.delete(k);
-      while (this.map.size >= 10_000) this.map.delete(this.map.keys().next().value!);
-    }
-    this.map.set(scope, entry);
+    this.remove(scope);
+    this.add(scope, entry);
   }
   clear() {
     this.map.clear();
+    this.total = 0;
+  }
+
+  private add(scope: string, entry: StoredResponse) {
+    const size = sizeOf(entry);
+    if (size > this.maxBytes) return;
+    const full = () => this.map.size >= this.maxEntries || this.total + size > this.maxBytes;
+    if (full()) {
+      for (const [k, v] of this.map)
+        if (Date.now() - v.entry.at >= IDEMPOTENCY_TTL_MS) this.remove(k);
+      while (full()) this.remove(this.map.keys().next().value!);
+    }
+    this.map.set(scope, { entry, size });
+    this.total += size;
+  }
+
+  private remove(scope: string) {
+    const old = this.map.get(scope);
+    if (!old) return;
+    this.map.delete(scope);
+    this.total -= old.size;
   }
 }
 
@@ -126,17 +173,30 @@ export interface ChassisOptions<U extends Caller> {
   changeScenarios: string[];
 }
 
-interface RouteOptions {
+interface RouteOptions<U extends Caller> {
   schema?: string;
   auth?: boolean;
+  /**
+   * Whether this response may be stored under its Idempotency-Key (default: yes). An adapter
+   * whose route serves reads and writes alike (GraphQL) decides per request.
+   */
+  storeResponse?: (ctx: Ctx<U>, res: Res) => boolean;
 }
+
+/** Retrying after a lost optimistic race must run again, so the conflict is never stored. */
+const NEVER_STORED = new Set(["concurrent-modification"]);
+
+/** Test mode serves only local clients: loopback Host and, when present, a loopback Origin. */
+const LOCAL_HOST = /^(127\.0\.0\.1|localhost):\d{1,5}$/;
+const LOCAL_ORIGIN = /^http:\/\/(127\.0\.0\.1|localhost):\d{1,5}$/;
+const JSON_TYPE = /^application\/(.+\+)?json\b/i;
 
 export interface Chassis<U extends Caller> {
   app: FastifyInstance;
   route(
     method: "GET" | "POST" | "PUT" | "DELETE",
     url: string,
-    opts: RouteOptions,
+    opts: RouteOptions<U>,
     handler: (ctx: Ctx<U>) => Promise<Res>,
   ): void;
   issuer(): TokenIssuer;
@@ -165,8 +225,16 @@ export function createChassis<U extends Caller>(opts: ChassisOptions<U>): Chassi
       "x-request-id",
       typeof incoming === "string" && REQUEST_ID.test(incoming) ? incoming : randomUUID(),
     );
-    if (typeof req.headers.traceparent === "string")
-      reply.header("traceparent", req.headers.traceparent);
+    const tp = req.headers.traceparent;
+    if (typeof tp === "string" && TRACEPARENT.test(tp)) reply.header("traceparent", tp);
+    // security review m2: no cross-site or DNS-rebinding access to a test-mode server
+    if (opts.testMode) {
+      const origin = req.headers.origin;
+      if (!LOCAL_HOST.test(req.headers.host ?? ""))
+        throw new Problem(403, "forbidden", "test mode only serves 127.0.0.1 and localhost");
+      if (origin !== undefined && !LOCAL_ORIGIN.test(origin))
+        throw new Problem(403, "forbidden", "test mode only serves local origins");
+    }
   });
   app.addHook("onResponse", async (req, reply) => {
     const k = `method="${req.method}",route="${req.routeOptions.url ?? "unmatched"}",status="${reply.statusCode}"`;
@@ -269,10 +337,11 @@ export function createChassis<U extends Caller>(opts: ChassisOptions<U>): Chassi
         }
         try {
           const res = await handler(ctx);
-          await store.put(scope, { hash, res, at: Date.now() });
+          if (ro.storeResponse?.(ctx, res) ?? true)
+            await store.put(scope, { hash, res, at: Date.now() });
           return send(res);
         } catch (e) {
-          if (e instanceof Problem && e.status < 500) {
+          if (e instanceof Problem && e.status < 500 && !NEVER_STORED.has(e.code)) {
             const res = {
               status: e.status,
               body: problemBody(e, path),
@@ -312,7 +381,13 @@ export function createChassis<U extends Caller>(opts: ChassisOptions<U>): Chassi
 
   // ---------------------------------------------------------------- test mode (domain.md §9)
   if (opts.testMode) {
+    // a body on a test endpoint must be declared JSON (no text/plain simple requests); a POST
+    // without a body (the conformance reset) needs no Content-Type
     const jsonBody = (req: FastifyRequest): Record<string, unknown> => {
+      const type = req.headers["content-type"];
+      const hasBody = typeof req.body === "string" && req.body !== "";
+      if ((hasBody || type !== undefined) && !JSON_TYPE.test(type ?? ""))
+        throw new Problem(415, "unsupported-media-type", "the body must be application/json");
       try {
         return typeof req.body === "string" && req.body
           ? (JSON.parse(req.body) as Record<string, unknown>)
@@ -321,7 +396,8 @@ export function createChassis<U extends Caller>(opts: ChassisOptions<U>): Chassi
         throw invalid("", "the body is not valid JSON");
       }
     };
-    app.post("/__test__/reset", async (_req, reply) => {
+    app.post("/__test__/reset", async (req, reply) => {
+      jsonBody(req);
       opts.clock.reset();
       issuer = new TokenIssuer();
       await opts.reset();

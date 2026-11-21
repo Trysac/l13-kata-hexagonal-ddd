@@ -6,7 +6,7 @@ control are local test harnesses (demo tokens for any role, webhook URLs checked
 
 | Target | Where | How | Status |
 |---|---|---|---|
-| Browser demo (core + PGlite + service worker, no server) | Cloudflare Pages, custom domain `kata-hexagonal-ddd.<PORTFOLIO_DOMAIN>` | Build of `apps/browser-demo` uploaded with Wrangler (command to be completed with the demo) | `needs-miguel` (domain, Cloudflare token) |
+| Browser demo (core + memory store + service worker, no server; [ADR-0006](adr/0006-pglite-instead-of-docker-postgres.md)) | Cloudflare Pages, custom domain `kata-hexagonal-ddd.<PORTFOLIO_DOMAIN>` | `make demo`, then upload `apps/browser-demo/dist` with Wrangler (`npx wrangler pages deploy apps/browser-demo/dist --project-name kata-hexagonal-ddd`; not run yet). `dist/_headers` sets the CSP and security headers | `needs-miguel` (domain, Cloudflare token) |
 | Release `v1.0.0` with `metrics/kata-metrics.json` | GitHub release of this repository | `git tag v1.0.0` + `gh release create v1.0.0 metrics/kata-metrics.json metrics/kata-metrics.control.json` | at closure |
 | Server and control on PostgreSQL 17 | Container image, local Docker Compose only | Docker phase D1 (`odd/tasks/docker-phase.md`) | `needs-miguel` (authorize Docker) |
 

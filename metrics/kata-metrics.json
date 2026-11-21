@@ -4,8 +4,8 @@
     "id": "l13-kata-hexagonal-ddd",
     "architecture": "hexagonal-ddd",
     "specVersion": "1.0.0",
-    "commit": "bb7fb47",
-    "measuredAt": "2026-11-21T06:42:29Z",
+    "commit": "73c0465",
+    "measuredAt": "2026-11-21T08:34:55Z",
     "runner": {
       "os": "Windows_NT (local development PC)",
       "cpu": "Intel(R) Core(TM) Ultra 7 258V",
@@ -22,8 +22,8 @@
     "zapHighAlerts": null
   },
   "code": {
-    "loc": 5393,
-    "coveragePct": 91.18
+    "loc": 5862,
+    "coveragePct": 93.65
   },
   "r2": {
     "conformance": {
@@ -44,18 +44,18 @@
     },
     "size": {
       "locByUnit": {
-        "domain": 1107,
-        "application": 760,
-        "adapter-primary-graphql": 273,
-        "adapter-secondary-memory": 298,
-        "adapter-secondary-notifications": 104,
+        "domain": 1124,
+        "application": 756,
+        "adapter-primary-graphql": 304,
+        "adapter-secondary-memory": 309,
+        "adapter-secondary-notifications": 142,
         "adapter-primary-rest": 269,
-        "adapter-secondary-sql": 778,
-        "adapter-primary-sw": 461,
-        "composition": 111,
-        "composition-browser-demo": 1232
+        "adapter-secondary-sql": 788,
+        "adapter-primary-sw": 764,
+        "composition": 113,
+        "composition-browser-demo": 1293
       },
-      "files": 34
+      "files": 36
     },
     "structure": {
       "dependencyRuleViolations": 0,
@@ -107,7 +107,10 @@
         "contextsTouched": ["teams"],
         "ciMinutes": 1.36
       }
-    ]
+    ],
+    "quality": {
+      "mutationScoreCorePct": 93.44
+    }
   },
   "pending": [
     {
@@ -137,10 +140,6 @@
     {
       "metric": "/factory",
       "reason": "devlog/sessions.jsonl has no closed session yet; ccusage figures are added at closure"
-    },
-    {
-      "metric": "/r2/quality/mutationScoreCorePct",
-      "reason": "StrykerJS not run in this phase"
     },
     {
       "metric": "/r2/cost",

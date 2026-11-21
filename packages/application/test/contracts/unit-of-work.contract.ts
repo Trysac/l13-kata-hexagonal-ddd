@@ -363,6 +363,94 @@ export function portContract(name: string, make: () => Promise<Store>, dump: Dum
       });
     });
 
+    it("teams, submissions and ballots: a stale save loses (concurrent-modification)", async () => {
+      const s = await make();
+      const ana = newUser("p1", "ana", "participant");
+      const ben = newUser("p2", "ben", "participant");
+      const cris = newUser("p3", "cris", "participant");
+      const judge = newUser("j9", "jude", "judge");
+      const content = (title: string) => ({
+        title,
+        description: "",
+        buildUrl: "https://b.example.test",
+        sourceUrl: "https://c.example.test",
+      });
+      await s.run({}, async (r) => {
+        await r.users.add(newUser("o1", "olga", "organizer"));
+        for (const u of [ana, ben, cris, judge]) await r.users.add(u);
+        const jam = Jam.schedule("j1", "o1", newJam("jam-v"), T0);
+        jam.advance("o1", "registration", at(1));
+        await r.jams.save(jam);
+        await r.teams.save(Team.form("t1", jam, ana, "Foxes", at(2)));
+      });
+      const conflict = { code: "concurrent-modification" };
+
+      // teams: two units load the same team; the second save loses
+      const staleTeam = await s.run({}, async (r) => (await r.teams.byId("t1"))!);
+      await s.run({}, async (r) => {
+        const team = (await r.teams.byId("t1"))!;
+        team.join(await r.jams.byId("j1"), ben, ben, at(3));
+        await r.teams.save(team);
+      });
+      const jamNow = await s.run({}, (r) => r.jams.byId("j1"));
+      staleTeam.join(jamNow, cris, cris, at(3));
+      await expect(s.run({}, (r) => r.teams.save(staleTeam))).rejects.toMatchObject(conflict);
+
+      // submissions
+      await s.run({}, async (r) => {
+        const jam = await r.jams.byId("j1");
+        jam.refresh(at(25));
+        await r.jams.save(jam);
+        const team = (await r.teams.byId("t1"))!;
+        await r.submissions.save(
+          Submission.submit("s1", jam, team, "p1", content("Fox"), undefined, at(30)),
+        );
+      });
+      const staleSub = await s.run({}, async (r) => (await r.submissions.byId("s1"))!);
+      const [running, team] = await s.run(
+        {},
+        async (r) => [await r.jams.byId("j1"), (await r.teams.byId("t1"))!] as const,
+      );
+      await s.run({}, async (r) => {
+        const sub = (await r.submissions.byId("s1"))!;
+        sub.revise(running, team, "p1", content("Fox 2"), undefined, at(31));
+        await r.submissions.save(sub);
+      });
+      staleSub.revise(running, team, "p2", content("Fox stale"), undefined, at(32));
+      await expect(s.run({}, (r) => r.submissions.save(staleSub))).rejects.toMatchObject(conflict);
+      expect((await s.run({}, (r) => r.submissions.byId("s1")))!.state.title).toBe("Fox 2");
+
+      // ballots
+      await s.run({}, async (r) => {
+        const jam = await r.jams.byId("j1");
+        jam.refresh(at(100));
+        jam.advance("o1", "judging", at(100));
+        await r.jams.save(jam);
+        const sub = (await r.submissions.byId("s1"))!;
+        const rc = { jam, submission: sub, team, rater: judge, conflicted: false };
+        await r.ballots.save(Ballot.cast(rc, { fun: 5, art: 4 }, at(101)));
+      });
+      const staleBallot = await s.run({}, async (r) => (await r.ballots.get("s1", "j9"))!);
+      const rc = await s.run({}, async (r) => ({
+        jam: await r.jams.byId("j1"),
+        submission: (await r.submissions.byId("s1"))!,
+        team: (await r.teams.byId("t1"))!,
+        rater: judge,
+        conflicted: false,
+      }));
+      await s.run({}, async (r) => {
+        const ballot = (await r.ballots.get("s1", "j9"))!;
+        ballot.replace(rc, { fun: 3, art: 3 }, at(102));
+        await r.ballots.save(ballot);
+      });
+      staleBallot.replace(rc, { fun: 1, art: 1 }, at(103));
+      await expect(s.run({}, (r) => r.ballots.save(staleBallot))).rejects.toMatchObject(conflict);
+      expect((await s.run({}, (r) => r.ballots.get("s1", "j9")))!.state.scores).toEqual({
+        fun: 3,
+        art: 3,
+      });
+    });
+
     it("webhooks: subscriptions of a jam round trip with their secret, oldest first (CS3)", async () => {
       const s = await make();
       const secret = "whsec-katajam-test-vector-000000000000";

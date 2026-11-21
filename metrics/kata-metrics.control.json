@@ -4,8 +4,8 @@
     "id": "l13-control-layered",
     "architecture": "layered",
     "specVersion": "1.0.0",
-    "commit": "bb7fb47",
-    "measuredAt": "2026-11-21T06:42:29Z",
+    "commit": "73c0465",
+    "measuredAt": "2026-11-21T08:34:55Z",
     "runner": {
       "os": "Windows_NT (local development PC)",
       "cpu": "Intel(R) Core(TM) Ultra 7 258V",
@@ -22,7 +22,7 @@
     "zapHighAlerts": null
   },
   "code": {
-    "loc": 2203
+    "loc": 2204
   },
   "r2": {
     "conformance": {
@@ -44,7 +44,7 @@
     "size": {
       "locByUnit": {
         "routes": 385,
-        "services": 1144,
+        "services": 1145,
         "repositories": 606,
         "composition": 68
       },
@@ -133,7 +133,7 @@
     },
     {
       "metric": "/r2/quality/mutationScoreCorePct",
-      "reason": "StrykerJS not run in this phase"
+      "reason": "the control has no unit tests to mutate against (acceptance suite only)"
     },
     {
       "metric": "/r2/cost",

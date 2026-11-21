@@ -302,7 +302,7 @@ export class SqlStore implements UnitOfWork, EventLog {
         scores: Object.fromEntries(scores.map((s) => [s.criterion, s.score])),
         createdAt: inst(b.created_at),
         updatedAt: inst(b.updated_at),
-        version: 1,
+        version: b.version,
       };
     };
 
@@ -587,7 +587,10 @@ export class SqlStore implements UnitOfWork, EventLog {
                 ...values,
               })
               .execute();
-          } else if (existing.version !== s.revision) {
+          } else if (existing.version !== sub.version) {
+            // another unit saved the submission since it was loaded
+            throw new DomainError("concurrent-modification", "the submission changed concurrently");
+          } else if (s.revision !== sub.version) {
             const res = await tx
               .updateTable("submissions")
               .set(values)
@@ -600,7 +603,7 @@ export class SqlStore implements UnitOfWork, EventLog {
                 "the submission changed concurrently",
               );
           }
-          if (!existing || existing.version !== s.revision) {
+          if (!existing || s.revision !== sub.version) {
             await tx
               .insertInto("submission_revisions")
               .values({
@@ -638,6 +641,7 @@ export class SqlStore implements UnitOfWork, EventLog {
               "ballots.weight",
               "ballots.created_at",
               "ballots.updated_at",
+              "ballots.version",
               "ballot_scores.criterion",
               "ballot_scores.score",
             ])
@@ -654,7 +658,7 @@ export class SqlStore implements UnitOfWork, EventLog {
               scores: {},
               createdAt: inst(r.created_at),
               updatedAt: inst(r.updated_at),
-              version: 1,
+              version: r.version,
             };
             (b.scores as Record<string, number>)[r.criterion] = r.score;
             map.set(key, b);
@@ -663,22 +667,30 @@ export class SqlStore implements UnitOfWork, EventLog {
         },
         save: async (ballot) => {
           const s = ballot.state;
-          await tx
-            .insertInto("ballots")
-            .values({
-              submission_id: s.submissionId,
-              rater_id: s.raterId,
-              rater_role: s.raterRole,
-              weight: s.weight,
-              created_at: date(s.createdAt),
-              updated_at: date(s.updatedAt),
-            })
-            .onConflict((oc) =>
-              oc
-                .columns(["submission_id", "rater_id"])
-                .doUpdateSet({ weight: s.weight, updated_at: date(s.updatedAt) }),
-            )
-            .execute();
+          await versioned(
+            ballot,
+            () =>
+              tx
+                .insertInto("ballots")
+                .values({
+                  submission_id: s.submissionId,
+                  rater_id: s.raterId,
+                  rater_role: s.raterRole,
+                  weight: s.weight,
+                  created_at: date(s.createdAt),
+                  updated_at: date(s.updatedAt),
+                  version: 1,
+                })
+                .execute(),
+            (expected) =>
+              tx
+                .updateTable("ballots")
+                .set({ weight: s.weight, updated_at: date(s.updatedAt), version: expected + 1 })
+                .where("submission_id", "=", s.submissionId)
+                .where("rater_id", "=", s.raterId)
+                .where("version", "=", expected)
+                .executeTakeFirst(),
+          );
           await tx
             .deleteFrom("ballot_scores")
             .where("submission_id", "=", s.submissionId)
@@ -695,7 +707,6 @@ export class SqlStore implements UnitOfWork, EventLog {
               })),
             )
             .execute();
-          ballot.version += 1;
           await outbox(ballot);
         },
         remove: async (ballot) => {

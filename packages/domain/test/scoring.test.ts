@@ -196,6 +196,40 @@ describe("computeResults — properties", () => {
     );
   });
 
+  it("does not depend on the order of the ratings of each submission (vote order)", () => {
+    const permuted = subsArb.chain((subs) =>
+      fc.tuple(
+        fc.constant(subs),
+        fc.tuple(
+          ...subs.map((s) =>
+            fc.shuffledSubarray(s.ratings, {
+              minLength: s.ratings.length,
+              maxLength: s.ratings.length,
+            }),
+          ),
+        ),
+        fc.shuffledSubarray(subs, { minLength: subs.length, maxLength: subs.length }),
+      ),
+    );
+    fc.assert(
+      fc.property(permuted, ([subs, ratings, order]) => {
+        const shuffled = subs.map((s, i) => ({ ...s, ratings: ratings[i]! }));
+        const byId = new Map(shuffled.map((s) => [s.id, s]));
+        for (const minRatings of [1, 2]) {
+          const a = computeResults(criteria, minRatings, subs);
+          expect(computeResults(criteria, minRatings, shuffled)).toEqual(a);
+          expect(
+            computeResults(
+              criteria,
+              minRatings,
+              order.map((s) => byId.get(s.id)!),
+            ),
+          ).toEqual(a);
+        }
+      }),
+    );
+  });
+
   it("the Bayesian score lies between the raw mean and the jam mean C", () => {
     fc.assert(
       fc.property(subsArb, (subs) => {

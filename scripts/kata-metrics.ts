@@ -3,6 +3,10 @@
 //   node scripts/kata-metrics.ts                  sizes, ceremony, CS, coverage, rules, REST vs GraphQL
 //   node scripts/kata-metrics.ts --suite-timing   also times the acceptance suite (≈ 1 min per run)
 //   node scripts/kata-metrics.ts --check          only validates the files already written
+//   --runs N (default 5) repeats the in-process REST vs GraphQL timing; the file keeps every run
+//   and the median and interquartile range of their p50 and p95.
+// The domain mutation score is read from reports/mutation/mutation.json (`make mutation`); without
+// that report the score already in metrics/kata-metrics.json is kept.
 // Writes metrics/kata-metrics.json (hexagonal-ddd), metrics/kata-metrics.control.json (layered),
 // both kata-metrics.v1, and metrics/l13-comparison.json (the sheet §11 extras, which
 // kata-metrics.v1 has no field for). Validates them and both katajam.impl*.yaml (r2-impl.v1).
@@ -22,6 +26,7 @@ const { values } = parseArgs({
     "suite-timing": { type: "boolean", default: false },
     check: { type: "boolean", default: false },
     iterations: { type: "string", default: "200" },
+    runs: { type: "string", default: "5" },
   },
 });
 
@@ -263,10 +268,12 @@ const changeOf = (impl: "hexagonal" | "control") =>
   }));
 
 // ---------------------------------------------------------------------------------------------
-// Coverage (coverage/coverage-summary.json of the last `make ci` / `make test`)
+// Coverage (coverage/coverage-summary.json of the last `make ci` / `make test`; KATA_COVERAGE_SUMMARY
+// points at another summary, e.g. a run with --coverage.reportsDirectory elsewhere)
 
 function coverage(prefixes: string[]): number | null {
-  const file = join(repoRoot, "coverage", "coverage-summary.json");
+  const file =
+    process.env.KATA_COVERAGE_SUMMARY ?? join(repoRoot, "coverage", "coverage-summary.json");
   if (!existsSync(file)) return null;
   const summary = JSON.parse(readFileSync(file, "utf8")) as Record<
     string,
@@ -366,6 +373,21 @@ interface Inject {
     payload?: unknown;
   }): Promise<{ statusCode: number; body: string }>;
 }
+const round3 = (x: number) => Math.round(x * 1000) / 1000;
+/** Quantile with linear interpolation between closest ranks. */
+function quantile(xs: number[], q: number): number {
+  const s = [...xs].sort((a, b) => a - b);
+  const pos = (s.length - 1) * q;
+  const lo = Math.floor(pos);
+  const hi = Math.ceil(pos);
+  return round3(s[lo]! + (s[hi]! - s[lo]!) * (pos - lo));
+}
+const spread = (xs: number[]) => ({
+  median: quantile(xs, 0.5),
+  q1: quantile(xs, 0.25),
+  q3: quantile(xs, 0.75),
+  iqr: round3(quantile(xs, 0.75) - quantile(xs, 0.25)),
+});
 const percentile = (xs: number[], p: number) => {
   const s = [...xs].sort((a, b) => a - b);
   return Math.round(s[Math.min(s.length - 1, Math.ceil((p / 100) * s.length) - 1)]! * 1000) / 1000;
@@ -534,7 +556,76 @@ const suiteRuns = values["suite-timing"]
       ],
     }
   : previous.acceptanceSuite;
-const screen = await restVsGraphql(Number(values.iterations));
+const runs = Number(values.runs);
+if (!Number.isInteger(runs) || runs < 1) throw new Error("--runs must be a positive integer");
+const screenRuns: Awaited<ReturnType<typeof restVsGraphql>>[] = [];
+for (let i = 0; i < runs; i++) screenRuns.push(await restVsGraphql(Number(values.iterations)));
+const timingOf = (side: "rest" | "graphql") => {
+  return {
+    ...screenRuns[0]![side], // requests and bytes do not vary between runs
+    p50Ms: spread(screenRuns.map((r) => r[side].p50Ms)),
+    p95Ms: spread(screenRuns.map((r) => r[side].p95Ms)),
+    perRun: screenRuns.map((r) => ({ p50Ms: r[side].p50Ms, p95Ms: r[side].p95Ms })),
+  };
+};
+const screen = {
+  method:
+    `${screenRuns[0]!.method} Repeated ${runs} times, each on a fresh server; p50Ms and p95Ms ` +
+    "give the median and the interquartile range (q1, q3, iqr) of the per-run percentiles.",
+  runs,
+  rest: timingOf("rest"),
+  graphql: timingOf("graphql"),
+};
+
+// ---------------------------------------------------------------------------------------------
+// Domain mutation score (StrykerJS, `make mutation`)
+
+interface StrykerReport {
+  files: Record<string, { mutants: { status: string }[] }>;
+}
+const MUTATION_REPORT = join(repoRoot, "reports", "mutation", "mutation.json");
+function mutation() {
+  if (!existsSync(MUTATION_REPORT)) return null;
+  const report = JSON.parse(readFileSync(MUTATION_REPORT, "utf8")) as StrykerReport;
+  const count: Record<string, number> = {};
+  const survivedByFile: Record<string, number> = {};
+  for (const [file, { mutants }] of Object.entries(report.files)) {
+    for (const m of mutants) {
+      count[m.status] = (count[m.status] ?? 0) + 1;
+      if (m.status === "Survived" || m.status === "NoCoverage")
+        survivedByFile[posix(file)] = (survivedByFile[posix(file)] ?? 0) + 1;
+    }
+  }
+  const n = (k: string) => count[k] ?? 0;
+  // Stryker's mutation score: detected / (detected + undetected); invalid and ignored excluded
+  const detected = n("Killed") + n("Timeout");
+  const undetected = n("Survived") + n("NoCoverage");
+  return {
+    tool: "StrykerJS (vitest runner, perTest coverage, the core tests in packages/*/test)",
+    report: rel(MUTATION_REPORT),
+    reportWrittenAt: statSync(MUTATION_REPORT)
+      .mtime.toISOString()
+      .replace(/\.\d{3}Z$/, "Z"),
+    scorePct: detected + undetected ? round2((detected / (detected + undetected)) * 100) : 0,
+    killed: n("Killed"),
+    timeout: n("Timeout"),
+    survived: n("Survived"),
+    noCoverage: n("NoCoverage"),
+    invalid: n("CompileError") + n("RuntimeError"),
+    ignored: n("Ignored"),
+    survivedOrUncoveredByFile: survivedByFile,
+  };
+}
+const round2 = (x: number) => Math.round(x * 100) / 100;
+const previousHex = existsSync(OUT.hexagonal)
+  ? (JSON.parse(readFileSync(OUT.hexagonal, "utf8")) as {
+      r2?: { quality?: { mutationScoreCorePct?: number } };
+    })
+  : {};
+const previousMutation = (previous as { mutation?: ReturnType<typeof mutation> }).mutation;
+const mutationResult = mutation() ?? previousMutation ?? null;
+const mutationScore =
+  mutationResult?.scorePct ?? previousHex.r2?.quality?.mutationScoreCorePct ?? null;
 
 interface Summary {
   files: number;
@@ -608,6 +699,9 @@ function kataMetrics(impl: "hexagonal" | "control") {
       size: { locByUnit, files: total(size).files },
       structure: structureOf(impl === "control"),
       change: changeOf(impl),
+      ...(impl === "hexagonal" && mutationScore !== null
+        ? { quality: { mutationScoreCorePct: mutationScore } }
+        : {}),
     },
     pending: [
       {
@@ -632,10 +726,21 @@ function kataMetrics(impl: "hexagonal" | "control") {
         reason:
           "devlog/sessions.jsonl has no closed session yet; ccusage figures are added at closure",
       },
-      {
-        metric: "/r2/quality/mutationScoreCorePct",
-        reason: "StrykerJS not run in this phase",
-      },
+      ...(impl === "control"
+        ? [
+            {
+              metric: "/r2/quality/mutationScoreCorePct",
+              reason: "the control has no unit tests to mutate against (acceptance suite only)",
+            },
+          ]
+        : mutationScore === null
+          ? [
+              {
+                metric: "/r2/quality/mutationScoreCorePct",
+                reason: "StrykerJS not run yet: make mutation",
+              },
+            ]
+          : []),
       { metric: "/r2/cost", reason: "derived from D4 throughput (docs/spec/metrics.md)" },
       ...(impl === "control"
         ? [
@@ -669,6 +774,12 @@ const comparison = {
       comparableWithControl: total(
         Object.fromEntries(
           Object.entries(hexSize).filter(([k]) => !/graphql|-sw$|browser-demo/.test(k)),
+        ),
+      ),
+      // the control has no in-memory store either: the strictest like-for-like size
+      comparableWithControlWithoutMemory: total(
+        Object.fromEntries(
+          Object.entries(hexSize).filter(([k]) => !/graphql|-sw$|browser-demo|-memory$/.test(k)),
         ),
       ),
       tests: hexTests,
@@ -725,6 +836,7 @@ const comparison = {
   },
   acceptanceSuite: suiteRuns ?? null,
   submissionDetailScreen: screen,
+  mutation: mutationResult,
   pending: [
     "acceptance suite on real PostgreSQL 17: Docker phase D1",
     "p95 under load for REST vs GraphQL: Docker phase D4 (the in-process p95 here is not a load figure)",

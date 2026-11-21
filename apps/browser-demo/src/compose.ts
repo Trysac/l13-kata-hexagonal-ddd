@@ -5,13 +5,19 @@ import { coverSvg } from "#shared/cover.ts";
 import { TestableClock } from "#shared/time.ts";
 import { createUseCases } from "#application/usecases.ts";
 import { MemoryStore } from "#adapters/memory/memory-store.ts";
-import { createSwAdapter } from "#adapters/sw/sw.ts";
+import { createSwAdapter, TOKEN_TTL_SECONDS } from "#adapters/sw/sw.ts";
 import { randomHex, sha256Hex } from "./web-crypto.ts";
 
 /** Clock of a fresh demo before the seed moves it (the seed ends at its `finalClock`). */
 export const DEMO_START_CLOCK = "2027-03-01T12:00:00Z";
 
-export function composeDemo(base: string) {
+export interface DemoOptions {
+  /** Wall clock in epoch milliseconds for token expiry (tests); the domain clock is separate. */
+  now?: () => number;
+}
+
+export function composeDemo(base: string, opts: DemoOptions = {}) {
+  const now = opts.now ?? Date.now;
   const store = new MemoryStore();
   const clock = new TestableClock(DEMO_START_CLOCK);
   const uc = createUseCases({
@@ -22,17 +28,27 @@ export function composeDemo(base: string) {
     hasher: { sha256Hex },
     cover: coverSvg,
   });
-  const tokenUsers = new Map<string, string>();
+  // Tokens expire on the wall clock, not on the domain clock the seed moves (like the server's
+  // JWT `exp`); an expired token is forgotten when it is next presented.
+  const tokenUsers = new Map<string, { userId: string; expiresAt: number }>();
   const api = createSwAdapter({
     uc,
     base,
     tokens: {
       issue(user) {
         const token = `demo_${randomHex(24)}`;
-        tokenUsers.set(token, user.id);
+        tokenUsers.set(token, { userId: user.id, expiresAt: now() + TOKEN_TTL_SECONDS * 1000 });
         return token;
       },
-      userIdOf: (token) => tokenUsers.get(token) ?? null,
+      userIdOf(token) {
+        const entry = tokenUsers.get(token);
+        if (!entry) return null;
+        if (now() >= entry.expiresAt) {
+          tokenUsers.delete(token);
+          return null;
+        }
+        return entry.userId;
+      },
     },
   });
   // No notifier runs in the tab (no e-mail, no webhooks): mark the outbox as delivered after each

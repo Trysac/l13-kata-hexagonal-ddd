@@ -82,7 +82,8 @@ export function registerRoutes(s: Services, c: Chassis<UserRow>): void {
             throw new Problem(
               409,
               "handle-taken",
-              `handle ${b.handle} is used by a ${existing.role}`,
+              // never echo the handle: problem bodies can be stored (CS5, security review M2)
+              `the handle is used by a ${existing.role}`,
             );
           if (b.judgeType && existing.judge_type !== b.judgeType) {
             await users.setJudgeType(t, existing.id, b.judgeType);

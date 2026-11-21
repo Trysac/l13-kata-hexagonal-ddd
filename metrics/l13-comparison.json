@@ -1,7 +1,7 @@
 {
   "schema": "l13-comparison.v1",
-  "commit": "bb7fb47",
-  "measuredAt": "2026-11-21T06:42:29Z",
+  "commit": "73c0465",
+  "measuredAt": "2026-11-21T08:34:55Z",
   "method": {
     "loc": "code lines = non-blank lines that are not only a comment (scripts/kata-metrics.ts, scc-like, not scc); tests excluded",
     "ceremony": "ports = application/src/ports.ts; mappers = X.rehydrate(...) blocks in adapters + static rehydrate and get state() in aggregates; views = application/src/views.ts (control: its *View functions); wiring = composition root main.ts",
@@ -12,23 +12,23 @@
       "areas": {
         "domain": {
           "files": 10,
-          "loc": 1107
+          "loc": 1124
         },
         "application": {
           "files": 5,
-          "loc": 760
+          "loc": 756
         },
         "adapter-primary-graphql": {
           "files": 2,
-          "loc": 273
+          "loc": 304
         },
         "adapter-secondary-memory": {
           "files": 1,
-          "loc": 298
+          "loc": 309
         },
         "adapter-secondary-notifications": {
           "files": 2,
-          "loc": 104
+          "loc": 142
         },
         "adapter-primary-rest": {
           "files": 1,
@@ -36,32 +36,36 @@
         },
         "adapter-secondary-sql": {
           "files": 1,
-          "loc": 778
+          "loc": 788
         },
         "adapter-primary-sw": {
-          "files": 1,
-          "loc": 461
+          "files": 2,
+          "loc": 764
         },
         "composition": {
           "files": 1,
-          "loc": 111
+          "loc": 113
         },
         "composition-browser-demo": {
-          "files": 10,
-          "loc": 1232
+          "files": 11,
+          "loc": 1293
         }
       },
       "total": {
-        "files": 34,
-        "loc": 5393
+        "files": 36,
+        "loc": 5862
       },
       "comparableWithControl": {
         "files": 21,
-        "loc": 3427
+        "loc": 3501
+      },
+      "comparableWithControlWithoutMemory": {
+        "files": 20,
+        "loc": 3192
       },
       "tests": {
-        "files": 9,
-        "loc": 1697
+        "files": 13,
+        "loc": 2929
       }
     },
     "control": {
@@ -72,7 +76,7 @@
         },
         "services": {
           "files": 8,
-          "loc": 1144
+          "loc": 1145
         },
         "repositories": {
           "files": 1,
@@ -85,7 +89,7 @@
       },
       "total": {
         "files": 11,
-        "loc": 2203
+        "loc": 2204
       },
       "tests": {
         "files": 0,
@@ -96,20 +100,20 @@
       "areas": {
         "shared-platform-ts": {
           "files": 9,
-          "loc": 932
+          "loc": 983
         },
         "shared-schema-sql": {
           "files": 1,
-          "loc": 149
+          "loc": 151
         }
       },
       "total": {
         "files": 10,
-        "loc": 1081
+        "loc": 1134
       },
       "compositionTests": {
-        "files": 3,
-        "loc": 412
+        "files": 5,
+        "loc": 1030
       }
     }
   },
@@ -118,8 +122,8 @@
       "ports": 101,
       "mappers": 126,
       "views": 92,
-      "wiring": 111,
-      "total": 430
+      "wiring": 113,
+      "total": 432
     },
     "control": {
       "ports": 0,
@@ -335,11 +339,11 @@
     }
   ],
   "coverage": {
-    "domain": 98.05,
-    "application": 90.87,
-    "core": 94.89,
-    "hexagonal": 91.18,
-    "control": 41.24
+    "domain": 100,
+    "application": 91.67,
+    "core": 96.38,
+    "hexagonal": 93.65,
+    "control": 42.78
   },
   "dependencyRules": {
     "configs": [".dependency-cruiser.cjs", ".dependency-cruiser.clean.cjs"],
@@ -369,21 +373,108 @@
     ]
   },
   "submissionDetailScreen": {
-    "method": "hexagonal server in process (createServer, test mode, PGlite), fastify inject: no network, no TLS, no concurrency; 200 sequential screens after 20 warm-up screens. REST = GET /api/v1/submissions/{id} + GET /api/v1/teams/{teamId}; GraphQL = one POST /graphql with the fields the screen shows (same query as test/graphql-on-sql.test.ts).",
+    "method": "hexagonal server in process (createServer, test mode, PGlite), fastify inject: no network, no TLS, no concurrency; 200 sequential screens after 20 warm-up screens. REST = GET /api/v1/submissions/{id} + GET /api/v1/teams/{teamId}; GraphQL = one POST /graphql with the fields the screen shows (same query as test/graphql-on-sql.test.ts). Repeated 5 times, each on a fresh server; p50Ms and p95Ms give the median and the interquartile range (q1, q3, iqr) of the per-run percentiles.",
+    "runs": 5,
     "rest": {
       "requests": 2,
       "bytes": 1271,
       "coverSvgBytes": 555,
       "requestBytes": 0,
-      "p50Ms": 8.085,
-      "p95Ms": 12.617
+      "p50Ms": {
+        "median": 8.926,
+        "q1": 8.686,
+        "q3": 9.163,
+        "iqr": 0.477
+      },
+      "p95Ms": {
+        "median": 12.572,
+        "q1": 12.265,
+        "q3": 15.502,
+        "iqr": 3.237
+      },
+      "perRun": [
+        {
+          "p50Ms": 9.163,
+          "p95Ms": 12.572
+        },
+        {
+          "p50Ms": 9.202,
+          "p95Ms": 15.502
+        },
+        {
+          "p50Ms": 8.686,
+          "p95Ms": 12.265
+        },
+        {
+          "p50Ms": 8.926,
+          "p95Ms": 15.524
+        },
+        {
+          "p50Ms": 7.608,
+          "p95Ms": 10.631
+        }
+      ]
     },
     "graphql": {
       "requests": 1,
       "bytes": 415,
       "requestBytes": 242,
-      "p50Ms": 7.513,
-      "p95Ms": 15.784
+      "p50Ms": {
+        "median": 6.752,
+        "q1": 6.74,
+        "q3": 7.007,
+        "iqr": 0.267
+      },
+      "p95Ms": {
+        "median": 10.35,
+        "q1": 10.108,
+        "q3": 10.523,
+        "iqr": 0.415
+      },
+      "perRun": [
+        {
+          "p50Ms": 7.007,
+          "p95Ms": 10.35
+        },
+        {
+          "p50Ms": 7.356,
+          "p95Ms": 12.773
+        },
+        {
+          "p50Ms": 6.752,
+          "p95Ms": 10.523
+        },
+        {
+          "p50Ms": 6.74,
+          "p95Ms": 10.108
+        },
+        {
+          "p50Ms": 4.585,
+          "p95Ms": 9.324
+        }
+      ]
+    }
+  },
+  "mutation": {
+    "tool": "StrykerJS (vitest runner, perTest coverage, the core tests in packages/*/test)",
+    "report": "reports/mutation/mutation.json",
+    "reportWrittenAt": "2026-11-21T08:32:46Z",
+    "scorePct": 93.44,
+    "killed": 774,
+    "timeout": 10,
+    "survived": 54,
+    "noCoverage": 1,
+    "invalid": 2,
+    "ignored": 0,
+    "survivedOrUncoveredByFile": {
+      "packages/domain/src/jams/phase.ts": 3,
+      "packages/domain/src/identity/user.ts": 6,
+      "packages/domain/src/jams/jam.ts": 20,
+      "packages/domain/src/judging/ballot.ts": 6,
+      "packages/domain/src/notifications/webhook-subscription.ts": 5,
+      "packages/domain/src/results/scoring.ts": 7,
+      "packages/domain/src/submissions/submission.ts": 1,
+      "packages/domain/src/teams/team.ts": 7
     }
   },
   "pending": [

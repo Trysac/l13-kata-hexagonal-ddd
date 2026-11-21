@@ -26,7 +26,7 @@ import {
 } from "#domain/judging/ballot.ts";
 import { ResultSheet } from "#domain/results/result-sheet.ts";
 import { WebhookSubscription } from "#domain/notifications/webhook-subscription.ts";
-import { DomainError } from "#domain/shared/domain.ts";
+import { DomainError, NotFoundError } from "#domain/shared/domain.ts";
 import { authorize } from "./authorization.ts";
 import type {
   Clock,
@@ -67,7 +67,7 @@ export interface SubmissionInput extends Omit<SubmissionContent, "description"> 
   aiDeclaration?: AiDisclosure;
 }
 
-const notFound = (what: string) => new DomainError("not-found", `${what} not found`);
+const notFound = (what: string) => new NotFoundError(what);
 
 export function createUseCases(d: Dependencies) {
   const { uow, clock, ids } = d;
@@ -98,12 +98,14 @@ export function createUseCases(d: Dependencies) {
     const ballots = await r.ballots.ofJam(jam.id);
     const subs = await r.submissions.ofJam(jam.id);
     const scoring = [];
+    const teams = new Map(
+      (await r.teams.byIds([...new Set(subs.map((s) => s.state.teamId))])).map((t) => [t.id, t]),
+    );
     for (const sub of subs) {
-      const team = await r.teams.byId(sub.state.teamId);
       scoring.push({
         id: sub.id,
         teamId: sub.state.teamId,
-        teamName: team!.state.name,
+        teamName: teams.get(sub.state.teamId)!.state.name,
         createdAt: sub.state.createdAt.epochMilliseconds,
         ratings: ballots
           .filter((b) => b.submissionId === sub.id)
@@ -149,7 +151,8 @@ export function createUseCases(d: Dependencies) {
     ): Promise<User> {
       return uow.run(ctx, async (r) => {
         const existing = await r.users.byHandle(handle);
-        claimHandle(existing, role, judgeType);
+        // refuses a pseudonym even when the lookup found its deleted holder (code review B1)
+        claimHandle(handle, existing, role, judgeType);
         if (existing) {
           const retyped = retype(existing, judgeType);
           if (retyped) await r.users.update(retyped);
@@ -284,12 +287,7 @@ export function createUseCases(d: Dependencies) {
         const team = await r.teams.byId(teamId);
         if (!team) throw notFound("team");
         const jam = await loadJam(r, await r.jams.byId(team.state.jamId));
-        if (actor.id !== participantId && actor.id !== team.state.captainId) {
-          throw new DomainError(
-            "forbidden",
-            "only the participant or the captain may add a member",
-          );
-        }
+        team.assertMayAdd(actor.id, participantId);
         const participant = await requireUser(r, participantId);
         if (participant.role === "participant") {
           jam.assertTeamsOpen();
@@ -328,8 +326,7 @@ export function createUseCases(d: Dependencies) {
         const jam = await loadJam(r, await r.jams.bySlug(slug));
         const team = await r.teams.byId(teamId);
         if (!team || team.state.jamId !== jam.id) throw notFound("team");
-        if (!team.isMember(actor.id))
-          throw new DomainError("not-team-member", "only team members may change the submission");
+        Submission.assertMayChange(team, actor.id);
         authorize(actor, "submission.put");
         const content = {
           title: input.title,

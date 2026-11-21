@@ -19,6 +19,7 @@ import {
   CapturingTransport,
   FetchTransport,
   WebhookNotifier,
+  type WebhookTransport,
 } from "#adapters/notifications/webhook.ts";
 
 export interface ServerOptions {
@@ -26,6 +27,8 @@ export interface ServerOptions {
   store: "pglite" | "memory";
   dataDir?: string;
   clockFixed?: string | null;
+  /** Overrides the webhook transport (tests); default: captured in test mode, fetch otherwise. */
+  webhookTransport?: WebhookTransport;
 }
 
 export async function createServer(
@@ -59,7 +62,7 @@ export async function createServer(
   const captured = new CapturingTransport();
   const webhooks = new WebhookNotifier(
     (event) => uc.webhookTargets(event),
-    opts.testMode ? captured : new FetchTransport(),
+    opts.webhookTransport ?? (opts.testMode ? captured : new FetchTransport()),
   );
   // CS5 (I9): the idempotency cache is a projection; pseudonymize it on ParticipantDeleted
   const cachePseudonymizer = {
@@ -69,7 +72,8 @@ export async function createServer(
       await idempotency.pseudonymize(data.participantId, data.pseudonym);
     },
   };
-  const dispatcher = new OutboxDispatcher(uow, [new LogNotifier(), webhooks, cachePseudonymizer]);
+  // the cache erasure runs first; webhook delivery leaves the chain (security review m1)
+  const dispatcher = new OutboxDispatcher(uow, [cachePseudonymizer, new LogNotifier(), webhooks]);
 
   const chassis = createChassis<User>({
     kata: "l13-kata-hexagonal-ddd",
@@ -92,7 +96,8 @@ export async function createServer(
   if (opts.testMode)
     chassis.app.get("/__test__/webhook-deliveries", async () => ({ data: captured.deliveries }));
   chassis.app.addHook("onResponse", async () => {
-    await dispatcher.dispatch();
+    // a failed run leaves its event undispatched; the next dispatch retries it
+    await dispatcher.dispatch().catch((e: unknown) => console.error("outbox dispatch failed", e));
   });
   return {
     ...chassis,

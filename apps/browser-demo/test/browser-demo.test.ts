@@ -241,7 +241,7 @@ describe("REST shapes of the demo flow", () => {
     const broken = await send("PUT", path, { token: judge.token, raw: "{" });
     expect(broken.res!.status).toBe(400);
     expect(broken.body.code).toBe("validation-failed");
-    const missing = await send("PUT", path, { token: judge.token, body: { scores: {} } });
+    const missing = await send("PUT", path, { token: judge.token, body: { scores: { fun: 3 } } });
     expect(missing.res!.status).toBe(404);
   });
 });

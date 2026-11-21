@@ -7,13 +7,13 @@ title: Kata hexagonal + DDD
 tagline: One game-jam core on REST, GraphQL and PGlite, measured against layers
 type: developer-tool
 domains: [software-architecture, domain-driven-design, api-design]
-status: production-ready
+# No enum value means "in progress"; beta = feature-complete, not yet released (v1.0.0 pending).
+status: beta
 featured: false
 period: { start: "2026-11", end: null }
 role: Architect and sole engineer
 stack: [typescript, nodejs, fastify, graphql, kysely, postgresql, pglite, vitest, hurl]
 links:
-  repo: https://github.com/Trysac/l13-kata-hexagonal-ddd
   demo: null
   video: null # stays null until program phase F7 produces the video
   caseStudy: hub
@@ -24,7 +24,9 @@ outcomes:
   - "Zero dependency-rule violations under hexagonal and Clean rule sets; domain line coverage 98 %."
 evidence: []
 highlights: []
-visibility: public
+# Private until Miguel decides (owner rule of 2026-11-21); a private entry carries no repo link.
+# Restore links.repo when the repository goes public.
+visibility: private
 draft: true
 commercial:
   name: Kata hexagonal + DDD

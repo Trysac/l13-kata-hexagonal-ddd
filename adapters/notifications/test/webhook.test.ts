@@ -33,7 +33,9 @@ describe("webhook notifier (CS3)", () => {
 
   it("sends the CloudEvent in structured mode, signed so the receiver can verify it", async () => {
     const transport = new CapturingTransport();
-    await new WebhookNotifier(async () => [target], transport).notify(event);
+    const notifier = new WebhookNotifier(async () => [target], transport);
+    await notifier.notify(event);
+    await notifier.idle();
     expect(transport.deliveries).toHaveLength(1);
     const d = transport.deliveries[0]!;
     expect(d).toMatchObject({ webhookId: "whk_1", url: target.url, at: event.time });
@@ -62,15 +64,45 @@ describe("webhook notifier (CS3)", () => {
       },
     };
     const sleep = async (ms: number) => void waits.push(ms);
-    await new WebhookNotifier(async () => [target], flaky, { sleep }).notify(event);
+    const retrying = new WebhookNotifier(async () => [target], flaky, { sleep });
+    await retrying.notify(event);
+    await retrying.idle();
     expect(waits).toEqual([500, 1000]);
     expect(sent).toHaveLength(1);
 
     waits.length = 0;
     const dead: WebhookTransport = { send: async () => Promise.reject(new Error("down")) };
-    await expect(
-      new WebhookNotifier(async () => [target], dead, { sleep }).notify(event),
-    ).resolves.toBeUndefined();
+    const giving = new WebhookNotifier(async () => [target], dead, { sleep });
+    await expect(giving.notify(event)).resolves.toBeUndefined();
+    await giving.idle();
     expect(waits).toEqual([500, 1000, 2000]);
+  });
+
+  it("delivers off the caller's chain, with bounded concurrency and queue", async () => {
+    let inFlight = 0;
+    let peak = 0;
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    const slow: WebhookTransport = {
+      send: async () => {
+        inFlight += 1;
+        peak = Math.max(peak, inFlight);
+        await gate;
+        inFlight -= 1;
+      },
+    };
+    const targets = Array.from({ length: 5 }, (_, i) => ({ ...target, webhookId: `whk_${i}` }));
+    const notifier = new WebhookNotifier(async () => targets, slow, {
+      concurrency: 2,
+      maxQueued: 2,
+    });
+    // notify returns while every delivery is still pending
+    await notifier.notify(event);
+    expect(inFlight).toBe(2);
+    expect(notifier.dropped).toBe(1);
+    release();
+    await notifier.idle();
+    expect(peak).toBe(2);
+    expect(inFlight).toBe(0);
   });
 });

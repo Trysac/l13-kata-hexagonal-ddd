@@ -83,15 +83,28 @@ export class MemoryStore implements UnitOfWork, EventLog {
     return next;
   }
 
-  async after(seq: number): Promise<StoredEvent[]> {
-    return this.t.outbox.filter((e) => e.seq > seq).map(({ seq: s, event }) => ({ seq: s, event }));
+  /** Outbox reads and marks wait in the same queue: no event of a running unit is seen early. */
+  private queued<T>(work: () => T): Promise<T> {
+    const next = this.queue.then(work);
+    this.queue = next.catch(() => undefined);
+    return next;
   }
-  async undispatched(): Promise<StoredEvent[]> {
-    return this.t.outbox.filter((e) => !e.dispatched).map(({ seq, event }) => ({ seq, event }));
+
+  after(seq: number): Promise<StoredEvent[]> {
+    return this.queued(() =>
+      this.t.outbox.filter((e) => e.seq > seq).map(({ seq: s, event }) => ({ seq: s, event })),
+    );
   }
-  async markDispatched(seq: number): Promise<void> {
-    const e = this.t.outbox.find((x) => x.seq === seq);
-    if (e) e.dispatched = true;
+  undispatched(): Promise<StoredEvent[]> {
+    return this.queued(() =>
+      this.t.outbox.filter((e) => !e.dispatched).map(({ seq, event }) => ({ seq, event })),
+    );
+  }
+  markDispatched(seq: number): Promise<void> {
+    return this.queued(() => {
+      const e = this.t.outbox.find((x) => x.seq === seq);
+      if (e) e.dispatched = true;
+    });
   }
 
   /** Test-mode fingerprint counts (spec seed/README.md). */

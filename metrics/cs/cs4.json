@@ -1,7 +1,7 @@
 {
   "schema": "l13-cs-measure.v1",
   "change": "CS4",
-  "base": "main",
+  "base": "7ea6017",
   "head": "ca6d83e",
   "hexagonal": {
     "files_touched": 7,
