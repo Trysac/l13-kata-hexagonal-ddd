@@ -21,5 +21,6 @@
     "apps/**/*.ts",
     "scripts/**/*.ts",
     "test/**/*.ts"
-  ]
+  ],
+  "exclude": ["apps/browser-demo/**"]
 }

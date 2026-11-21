@@ -1,13 +1,13 @@
 // The same structure read with Clean Architecture names (ADR-0003): entities (packages/domain),
 // use cases (packages/application), interface adapters (adapters/*) and frameworks and drivers
-// (apps/server, packages/shared). The dependency rule: source code points inwards only.
+// (apps/server, apps/browser-demo, packages/shared). The dependency rule: source code points inwards only.
 /** @type {import('dependency-cruiser').IConfiguration} */
 const base = require("./.dependency-cruiser.cjs");
 
 const ENTITIES = "^packages/domain/src/";
 const USE_CASES = "^packages/application/src/";
 const INTERFACE_ADAPTERS = "^adapters/";
-const FRAMEWORKS = "^(apps/server|packages/shared)/";
+const FRAMEWORKS = "^(apps/server|apps/browser-demo|packages/shared)/";
 
 module.exports = {
   forbidden: [

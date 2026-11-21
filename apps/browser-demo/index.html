@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      name="description"
+      content="The KataJam hexagonal core (domain and use cases) running inside this browser tab behind a service worker. Nothing leaves the tab."
+    />
+    <title>KataJam in your tab · L13 hexagonal demo</title>
+    <link rel="stylesheet" href="./src/tokens.css" />
+    <link rel="stylesheet" href="./src/demo.css" />
+    <script type="module" src="./src/main.ts"></script>
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to content</a>
+    <header class="top">
+      <div class="wrap">
+        <p class="brand">Kata<span>Jam</span> in your tab</p>
+        <p class="tag">L13 · hexagonal + DDD</p>
+      </div>
+    </header>
+    <main id="main" class="wrap">
+      <section class="intro" aria-labelledby="intro-title">
+        <h1 id="intro-title">The same core, now in your browser tab</h1>
+        <p class="lede">
+          This page talks to a REST API at <code>./api/v1/</code>. There is no server behind it: a
+          service worker answers those requests with the same domain and use cases that run on
+          PostgreSQL and in memory on the server, wired to the in-memory store.
+        </p>
+        <p class="notice" role="note">
+          <strong>Everything runs locally in this tab.</strong> No data is sent anywhere. Reloading
+          the page resets the demo to the seeded jam.
+        </p>
+        <p id="status" class="status" role="status" aria-live="polite">Starting the demo…</p>
+      </section>
+
+      <section id="who" aria-labelledby="who-title" hidden>
+        <h2 id="who-title">1. Pick a demo user</h2>
+        <form id="who-form" class="card">
+          <fieldset>
+            <legend>Who are you in this jam?</legend>
+            <div id="who-options" class="options"></div>
+          </fieldset>
+          <button type="submit">Sign in</button>
+          <p id="who-result" class="result" role="status" aria-live="polite"></p>
+        </form>
+      </section>
+
+      <section id="jam" aria-labelledby="jam-title" hidden>
+        <h2 id="jam-title">2. The jam</h2>
+        <div id="jam-card" class="card"></div>
+      </section>
+
+      <section id="subs" aria-labelledby="subs-title" hidden>
+        <h2 id="subs-title">3. Submissions and teams</h2>
+        <div class="split">
+          <div class="card list-card">
+            <ul id="sub-list" class="sub-list"></ul>
+          </div>
+          <div id="sub-detail" class="card detail" aria-live="polite">
+            <p class="muted">Choose a submission to see its team and to rate it.</p>
+          </div>
+        </div>
+      </section>
+
+      <section id="board" aria-labelledby="board-title" hidden>
+        <h2 id="board-title">4. Leaderboard</h2>
+        <div class="card">
+          <p id="board-note" class="muted"></p>
+          <div class="table-wrap">
+            <table>
+              <caption class="sr-only">
+                Provisional leaderboard of the jam
+              </caption>
+              <thead>
+                <tr>
+                  <th scope="col">#</th>
+                  <th scope="col">Team</th>
+                  <th scope="col">Ratings</th>
+                </tr>
+              </thead>
+              <tbody id="board-rows"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section id="log" aria-labelledby="log-title" hidden>
+        <h2 id="log-title">Requests answered by the service worker</h2>
+        <ol id="log-list" class="log card"></ol>
+      </section>
+    </main>
+    <footer class="foot">
+      <div class="wrap">
+        <p>
+          KataJam contract: katajam-spec v1.0.0. Domain, application and adapters: the L13 kata
+          repository (MIT).
+        </p>
+      </div>
+    </footer>
+  </body>
+</html>
