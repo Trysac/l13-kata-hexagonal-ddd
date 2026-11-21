@@ -1,0 +1,393 @@
+{
+  "schema": "l13-comparison.v1",
+  "commit": "bb7fb47",
+  "measuredAt": "2026-11-21T06:42:29Z",
+  "method": {
+    "loc": "code lines = non-blank lines that are not only a comment (scripts/kata-metrics.ts, scc-like, not scc); tests excluded",
+    "ceremony": "ports = application/src/ports.ts; mappers = X.rehydrate(...) blocks in adapters + static rehydrate and get state() in aggregates; views = application/src/views.ts (control: its *View functions); wiring = composition root main.ts",
+    "changeLayers": "metrics/cs/*.json file lists split by layer; hexagonal: domain, application, adapters, composition; control: routes, services, repositories, composition"
+  },
+  "size": {
+    "hexagonal": {
+      "areas": {
+        "domain": {
+          "files": 10,
+          "loc": 1107
+        },
+        "application": {
+          "files": 5,
+          "loc": 760
+        },
+        "adapter-primary-graphql": {
+          "files": 2,
+          "loc": 273
+        },
+        "adapter-secondary-memory": {
+          "files": 1,
+          "loc": 298
+        },
+        "adapter-secondary-notifications": {
+          "files": 2,
+          "loc": 104
+        },
+        "adapter-primary-rest": {
+          "files": 1,
+          "loc": 269
+        },
+        "adapter-secondary-sql": {
+          "files": 1,
+          "loc": 778
+        },
+        "adapter-primary-sw": {
+          "files": 1,
+          "loc": 461
+        },
+        "composition": {
+          "files": 1,
+          "loc": 111
+        },
+        "composition-browser-demo": {
+          "files": 10,
+          "loc": 1232
+        }
+      },
+      "total": {
+        "files": 34,
+        "loc": 5393
+      },
+      "comparableWithControl": {
+        "files": 21,
+        "loc": 3427
+      },
+      "tests": {
+        "files": 9,
+        "loc": 1697
+      }
+    },
+    "control": {
+      "areas": {
+        "routes": {
+          "files": 1,
+          "loc": 385
+        },
+        "services": {
+          "files": 8,
+          "loc": 1144
+        },
+        "repositories": {
+          "files": 1,
+          "loc": 606
+        },
+        "composition": {
+          "files": 1,
+          "loc": 68
+        }
+      },
+      "total": {
+        "files": 11,
+        "loc": 2203
+      },
+      "tests": {
+        "files": 0,
+        "loc": 0
+      }
+    },
+    "shared": {
+      "areas": {
+        "shared-platform-ts": {
+          "files": 9,
+          "loc": 932
+        },
+        "shared-schema-sql": {
+          "files": 1,
+          "loc": 149
+        }
+      },
+      "total": {
+        "files": 10,
+        "loc": 1081
+      },
+      "compositionTests": {
+        "files": 3,
+        "loc": 412
+      }
+    }
+  },
+  "ceremony": {
+    "hexagonal": {
+      "ports": 101,
+      "mappers": 126,
+      "views": 92,
+      "wiring": 111,
+      "total": 430
+    },
+    "control": {
+      "ports": 0,
+      "mappers": 0,
+      "views": 94,
+      "wiring": 68,
+      "total": 162
+    }
+  },
+  "changeScenarios": [
+    {
+      "scenario": "CS1",
+      "head": "5d9efc2",
+      "hexagonal": {
+        "files": 6,
+        "added": 38,
+        "deleted": 8,
+        "byLayer": {
+          "adapters": 1,
+          "application": 1,
+          "domain": 4
+        },
+        "testsBroken": 0,
+        "testFiles": 3,
+        "testLinesAdded": 143,
+        "contexts": ["evaluation", "jams", "submissions"]
+      },
+      "control": {
+        "files": 3,
+        "added": 25,
+        "deleted": 3,
+        "byLayer": {
+          "repositories": 1,
+          "services": 2
+        },
+        "testsBroken": 0,
+        "testFiles": 0,
+        "testLinesAdded": 0,
+        "contexts": ["evaluation", "jams"]
+      },
+      "shared": {
+        "files": 2,
+        "added": 5,
+        "deleted": 0
+      },
+      "ciMinutes": 1.28,
+      "attemptsToGreen": 1,
+      "writerNotes": "writer subagent: 160267 tokens, 33 tool uses, 7.0 min; hexagonal applied first; GraphQL, REST, memory adapter and scoring untouched"
+    },
+    {
+      "scenario": "CS2",
+      "head": "fa48b1b",
+      "hexagonal": {
+        "files": 9,
+        "added": 88,
+        "deleted": 27,
+        "byLayer": {
+          "adapters": 3,
+          "application": 3,
+          "domain": 3
+        },
+        "testsBroken": 2,
+        "testFiles": 2,
+        "testLinesAdded": 97,
+        "contexts": ["evaluation", "identity", "jams"]
+      },
+      "control": {
+        "files": 4,
+        "added": 52,
+        "deleted": 9,
+        "byLayer": {
+          "repositories": 1,
+          "routes": 1,
+          "services": 2
+        },
+        "testsBroken": 0,
+        "testFiles": 0,
+        "testLinesAdded": 0,
+        "contexts": ["evaluation", "jams"]
+      },
+      "shared": {
+        "files": 2,
+        "added": 7,
+        "deleted": 1
+      },
+      "ciMinutes": 1.87,
+      "attemptsToGreen": 1,
+      "writerNotes": "writer subagent: 166532 tokens, 37 tool uses, 8.6 min; hexagonal applied first; broken: users contract assertion on memory and SQL (User gained judgeType); re-claiming a judge handle retypes it (oracle behaviour) and added users.update to the port"
+    },
+    {
+      "scenario": "CS3",
+      "head": "882b95a",
+      "hexagonal": {
+        "files": 9,
+        "added": 352,
+        "deleted": 4,
+        "byLayer": {
+          "adapters": 4,
+          "composition": 1,
+          "application": 3,
+          "domain": 1
+        },
+        "testsBroken": 0,
+        "testFiles": 4,
+        "testLinesAdded": 313,
+        "contexts": ["notifications"]
+      },
+      "control": {
+        "files": 6,
+        "added": 217,
+        "deleted": 3,
+        "byLayer": {
+          "composition": 1,
+          "repositories": 1,
+          "routes": 1,
+          "services": 3
+        },
+        "testsBroken": 0,
+        "testFiles": 0,
+        "testLinesAdded": 0,
+        "contexts": ["notifications"]
+      },
+      "shared": {
+        "files": 3,
+        "added": 82,
+        "deleted": 0
+      },
+      "ciMinutes": 1.11,
+      "attemptsToGreen": 1,
+      "writerNotes": "writer subagent: 206701 tokens, 58 tool uses, 11.8 min; hexagonal applied first; one compile-only test edit (graphql-on-sql builds the use cases and needed the new secrets port); hexagonal retries in process (up to ~3.5 s per dead endpoint), control retries persisted but only on a later response"
+    },
+    {
+      "scenario": "CS4",
+      "head": "ca6d83e",
+      "hexagonal": {
+        "files": 7,
+        "added": 116,
+        "deleted": 3,
+        "byLayer": {
+          "adapters": 2,
+          "application": 3,
+          "domain": 2
+        },
+        "testsBroken": 0,
+        "testFiles": 2,
+        "testLinesAdded": 181,
+        "contexts": ["jams"]
+      },
+      "control": {
+        "files": 3,
+        "added": 93,
+        "deleted": 2,
+        "byLayer": {
+          "repositories": 1,
+          "routes": 1,
+          "services": 1
+        },
+        "testsBroken": 0,
+        "testFiles": 0,
+        "testLinesAdded": 0,
+        "contexts": ["jams"]
+      },
+      "shared": {
+        "files": 2,
+        "added": 10,
+        "deleted": 0
+      },
+      "ciMinutes": 2.05,
+      "attemptsToGreen": 1,
+      "writerNotes": "writer subagent: 187235 tokens, 47 tool uses, 10.6 min; hexagonal applied first; the SQL jam update had to learn the moved instants (latent gap: it only wrote phase); DST fall-back days shift may shrink the gap to judgingEndsAt by up to 1 h (unchecked, as the oracle)"
+    },
+    {
+      "scenario": "CS5",
+      "head": "0854140",
+      "hexagonal": {
+        "files": 9,
+        "added": 177,
+        "deleted": 19,
+        "byLayer": {
+          "adapters": 3,
+          "composition": 1,
+          "application": 3,
+          "domain": 2
+        },
+        "testsBroken": 2,
+        "testFiles": 6,
+        "testLinesAdded": 298,
+        "contexts": ["identity", "teams"]
+      },
+      "control": {
+        "files": 4,
+        "added": 168,
+        "deleted": 12,
+        "byLayer": {
+          "composition": 1,
+          "repositories": 1,
+          "routes": 1,
+          "services": 1
+        },
+        "testsBroken": 0,
+        "testFiles": 0,
+        "testLinesAdded": 0,
+        "contexts": ["teams"]
+      },
+      "shared": {
+        "files": 3,
+        "added": 50,
+        "deleted": 1
+      },
+      "ciMinutes": 1.36,
+      "attemptsToGreen": 2,
+      "writerNotes": "writer subagent: 222330 tokens, 56 tool uses, 12.2 min; verifier: 187987 + 201212 tokens; hexagonal applied first, 2 attempts (SQL where-in order); broken: users contract assertion on memory and SQL (User gained deleted); a Hasher port was needed because the core may not import node:crypto; the verifier found the idempotency cache kept the handle (B1, both implementations), fixed in 2 corrections, included in these counts"
+    }
+  ],
+  "coverage": {
+    "domain": 98.05,
+    "application": 90.87,
+    "core": 94.89,
+    "hexagonal": 91.18,
+    "control": 41.24
+  },
+  "dependencyRules": {
+    "configs": [".dependency-cruiser.cjs", ".dependency-cruiser.clean.cjs"],
+    "violations": 0
+  },
+  "acceptanceSuite": {
+    "measuredAt": "2026-11-21T06:26:42Z",
+    "runs": [
+      {
+        "app": "hexagonal",
+        "store": "memory",
+        "seconds": 3.8,
+        "exitCode": 0
+      },
+      {
+        "app": "hexagonal",
+        "store": "pglite",
+        "seconds": 12.7,
+        "exitCode": 0
+      },
+      {
+        "app": "control",
+        "store": "pglite",
+        "seconds": 11.9,
+        "exitCode": 0
+      }
+    ]
+  },
+  "submissionDetailScreen": {
+    "method": "hexagonal server in process (createServer, test mode, PGlite), fastify inject: no network, no TLS, no concurrency; 200 sequential screens after 20 warm-up screens. REST = GET /api/v1/submissions/{id} + GET /api/v1/teams/{teamId}; GraphQL = one POST /graphql with the fields the screen shows (same query as test/graphql-on-sql.test.ts).",
+    "rest": {
+      "requests": 2,
+      "bytes": 1271,
+      "coverSvgBytes": 555,
+      "requestBytes": 0,
+      "p50Ms": 8.085,
+      "p95Ms": 12.617
+    },
+    "graphql": {
+      "requests": 1,
+      "bytes": 415,
+      "requestBytes": 242,
+      "p50Ms": 7.513,
+      "p95Ms": 15.784
+    }
+  },
+  "pending": [
+    "acceptance suite on real PostgreSQL 17: Docker phase D1",
+    "p95 under load for REST vs GraphQL: Docker phase D4 (the in-process p95 here is not a load figure)"
+  ]
+}

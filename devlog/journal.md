@@ -111,3 +111,16 @@
   the forbidden detail text differs between the implementations (same status and code);
   a deleted user's keyed DELETE replay is 401 (authentication runs first, as the oracle);
   PGlite keeps dead tuples until VACUUM.
+
+## 2026-11-21 · T10 browser demo and T11 docs
+
+- Two writers in parallel with disjoint edit surfaces (demo: 247,886 tokens, 21.7 min; docs:
+  287,134 tokens, 12.9 min); the parent committed each surface apart.
+- Demo: `adapters/sw` serves `/api/v1/*` of its own origin only (7 URL cases tested, checked in
+  headless Chrome under a sub-path); memory store, because PGlite alone is ~5.4 MB gzip; one-jam
+  seed because the memory store copies its state per unit (E113). Domain and application ran in
+  the browser unchanged. The desktop browser pane cannot register service workers (E114).
+- Docs: ADRs 0001-0009, READMEs EN/ES with the measured comparison, SECURITY, CHANGELOG,
+  portfolio.yaml, deploy and handoff; impl manifests and kata-metrics validate against the
+  vendored schemas; sheet §11 extras live in metrics/l13-comparison.json. Hosting is Cloudflare
+  Pages per the protocol; all repos stay private (Miguel's rule of 2026-11-21).

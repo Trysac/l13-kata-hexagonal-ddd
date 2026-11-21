@@ -1,0 +1,36 @@
+# Changelog
+
+All notable changes to this kata. Versions follow semver; the KataJam contract it implements is
+pinned in `kata.config.json` (`spec-v1.0.0`).
+
+## [1.0.0] — 2026-11-21
+
+### Added
+- Browser demo: a service worker adapter (`adapters/sw`) serves `/api/v1/*` of its origin from the
+  unchanged core on the memory store, seeded with one jam (36.6 KB gzip; PGlite exceeds the 4 MB
+  budget, ADR-0006).
+- Hexagonal + tactical DDD modular monolith: six KataJam contexts as modules; aggregates Jam,
+  Team, Submission, Ballot, ResultSheet, WebhookSubscription and User with optimistic versions;
+  domain property tests (ranking invariant to vote order, Bayesian bounds, CS4 time-zone shifts).
+- Application layer with use cases, driven ports, one permission table for REST and GraphQL,
+  and views; a port contract suite run against the memory and the SQL adapters.
+- Adapters: REST (spec OpenAPI), GraphQL Yoga 6 with batch loads and own depth (6) and cost
+  (1,000) rules, SQL on PGlite through an own Kysely dialect, memory, an in-process transactional
+  outbox with notifiers (webhook HMAC, e-mail log, idempotency-cache pseudonymizer).
+- Layered control (`apps/control-layered`): the same routes and rules in routes, services and
+  Kysely repositories, built first.
+- Change scenarios CS1-CS5 applied to both implementations and measured from their diffs
+  (`metrics/cs/`).
+- Both implementations pass the vendored suite: 46 base scenarios, 13 change-scenario files and
+  the prod-mode check, with 473 valid CloudEvents of 14 types.
+- Dependency rules with hexagonal names and with Clean Architecture names, both in `make ci`.
+- `scripts/kata-metrics.ts`: `metrics/kata-metrics.json` and `metrics/kata-metrics.control.json`
+  (kata-metrics.v1) and `metrics/l13-comparison.json` (size, ceremony, per-CS layers, coverage,
+  acceptance-suite timing, REST vs GraphQL on the submission detail screen).
+- Manifests `katajam.impl.yaml` and `katajam.impl.control.yaml` (r2-impl.v1) and `portfolio.yaml`.
+- ADRs 0001-0009, README in English and Spanish, security policy, deploy notes and the handoff
+  checklist.
+
+### Not included (Docker phase, `needs-miguel`)
+- PostgreSQL 17, Testcontainers, Mailpit, Jaeger and the `judging-rush` load runs
+  (`odd/tasks/docker-phase.md`).

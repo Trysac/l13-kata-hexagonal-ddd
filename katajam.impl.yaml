@@ -1,0 +1,35 @@
+# Implementation manifest of the hexagonal + DDD kata (schema r2-impl.v1, vendored at
+# vendor/katajam-spec/impl/r2-impl.v1.schema.json). Validate: node scripts/kata-metrics.ts --check
+schema: r2-impl.v1
+id: l13-kata-hexagonal-ddd
+conformsTo: 1.x
+architecture: hexagonal-ddd
+consistency: strong
+stack:
+  language: TypeScript (type-checked with TypeScript 7)
+  runtime: Node.js 24+ (native TypeScript)
+  packageManager: pnpm 10
+  http: Fastify 5
+  graphql: GraphQL Yoga 6 with DataLoader
+  database: PGlite (PostgreSQL in WASM) through Kysely; PostgreSQL 17 in the Docker phase
+  testing: Vitest, fast-check, Hurl (vendored KataJam suite)
+  architectureRules: dependency-cruiser (hexagonal and Clean rule sets)
+# 8080 is the contract port of the conformance image (Docker phase). Locally the kata listens on
+# 127.0.0.1:21300 (protocol port block 21300-21399).
+port: 8080
+commands:
+  up: make server
+  seed: node vendor/katajam-spec/seed/load-via-api.ts --target http://127.0.0.1:21300
+  test: make test
+  conformance: make conformance APP=hexagonal
+  bench: make docker-phase
+changeScenarios:
+  CS1: { status: done, branch: change/cs1, mergeCommit: "5a9ae53" }
+  CS2: { status: done, branch: change/cs2, mergeCommit: "7f2faa7" }
+  CS3: { status: done, branch: change/cs3, mergeCommit: "4337979" }
+  CS4: { status: done, branch: change/cs4, mergeCommit: "5701b74" }
+  CS5: { status: done, branch: change/cs5, mergeCommit: "7215371" }
+notes: >-
+  Same repository as the layered control (katajam.impl.control.yaml). STORE=memory runs the same
+  core on the in-memory adapter. bench needs Docker (odd/tasks/docker-phase.md D4) and is not
+  available yet.

@@ -1,0 +1,46 @@
+# Manifest for the Portfolio Hub (doc 06 §6.1, mesh block §6 bis). Validate with
+# `make validate-manifest` (HUB_DIR defaults to ../portfolio-hub).
+schemaVersion: 1
+id: l13-kata-hexagonal-ddd
+title: Kata hexagonal + DDD
+# At most 12 words.
+tagline: One game-jam core on REST, GraphQL and PGlite, measured against layers
+type: developer-tool
+domains: [software-architecture, domain-driven-design, api-design]
+status: production-ready
+featured: false
+period: { start: "2026-11", end: null }
+role: Architect and sole engineer
+stack: [typescript, nodejs, fastify, graphql, kysely, postgresql, pglite, vitest, hurl]
+links:
+  repo: https://github.com/Trysac/l13-kata-hexagonal-ddd
+  demo: null
+  video: null # stays null until program phase F7 produces the video
+  caseStudy: hub
+problem: "Hexagonal and DDD are argued about without numbers. This kata builds the same KataJam contract twice, hexagonal + DDD and a layered control, and measures what five business changes cost each one."
+outcomes:
+  - "Both implementations pass the same 59 black-box Hurl files (46 base scenarios plus 13 change-scenario files) with 473 valid CloudEvents (make ci)."
+  - "Five change scenarios measured on both: the hexagonal side touched 40 files and broke 4 tests, the control 20 files and 0 tests (metrics/cs)."
+  - "Zero dependency-rule violations under hexagonal and Clean rule sets; domain line coverage 98 %."
+evidence: []
+highlights: []
+visibility: public
+draft: true
+commercial:
+  name: Kata hexagonal + DDD
+  nameValidated: false
+  elevatorPitch: "Teams adopt hexagonal architecture on faith. This kata builds one domain twice and publishes what each business change cost in files, lines and broken tests."
+  proofs:
+    - "Same 59-file acceptance suite green on both implementations"
+    - "Five change scenarios measured from their diffs on both sides"
+  audience: "Engineering leaders and recruiters assessing senior architecture judgement; teams debating hexagonal versus layers"
+  differentiator: "Unlike hexagonal showcases, it ships a measured layered control and five public change scenarios on the same contract"
+  hook: "What does a hexagonal core really cost you when the business changes the rules?"
+  keywords: [hexagonal-architecture, ddd, clean-architecture, graphql, architecture-kata]
+mesh:
+  provides: []
+  consumes: []
+  keys: []
+  resources: []
+  tech: auto
+  related: []

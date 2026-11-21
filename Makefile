@@ -5,7 +5,7 @@ PNPM ?= npx -y pnpm@10.34.9
 APP ?= hexagonal
 export PNPM
 
-.PHONY: help setup ci lint typecheck test conformance server control report validate-manifest docker-phase
+.PHONY: help setup ci lint typecheck test conformance server control demo demo-serve report validate-manifest docker-phase
 
 help: ## List targets
 	@grep -hE '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*?## "}{printf "  %-20s %s\n", $$1, $$2}'
@@ -23,6 +23,7 @@ lint: ## ESLint + Prettier check
 
 typecheck: ## TypeScript 7 type check
 	node node_modules/typescript7/bin/tsc -p tsconfig.json
+	node node_modules/typescript7/bin/tsc -p apps/browser-demo/tsconfig.json
 
 test: ## Unit, property and port contract tests with coverage
 	$(PNPM) exec vitest run --coverage
@@ -35,6 +36,13 @@ server: ## Hexagonal server on 127.0.0.1:21300 in test mode (STORE=pglite|memory
 
 control: ## Layered control on 127.0.0.1:21310 in test mode
 	KATAJAM_TEST_MODE=true node apps/control-layered/main.ts
+
+demo: ## Build the browser demo (static site, service worker + memory store) into apps/browser-demo/dist
+	$(PNPM) exec vite build --config apps/browser-demo/vite.config.ts
+	$(PNPM) exec vite build --config apps/browser-demo/vite.sw.config.ts
+
+demo-serve: ## Serve the built demo on http://127.0.0.1:21320/ (run make demo first)
+	$(PNPM) exec vite preview --config apps/browser-demo/vite.config.ts
 
 report: ## Regenerate docs/development-report.md from devlog/
 	node scripts/devlog-report.ts
