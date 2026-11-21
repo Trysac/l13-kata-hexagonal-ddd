@@ -115,6 +115,27 @@ export interface ResultSheetsTable {
   published_at: Ts;
   entries: Json<unknown[]>;
 }
+export interface WebhooksTable {
+  seq: Generated<string>;
+  id: string;
+  jam_id: string;
+  jam_slug: string;
+  url: string;
+  event_types: Json<string[]>;
+  secret: string;
+  created_at: Ts;
+}
+export interface WebhookDeliveriesTable {
+  seq: Generated<string>;
+  webhook_id: string;
+  url: string;
+  headers: Json<Record<string, string>>;
+  body: string;
+  at: string;
+  status: Generated<"pending" | "delivered" | "failed">;
+  attempts: Generated<number>;
+  next_attempt_at: ColumnType<Date, Date | string | undefined, Date | string>;
+}
 export interface OutboxTable {
   seq: Generated<string>;
   event: Json<Record<string, unknown>>;
@@ -139,6 +160,8 @@ export interface DB {
   ballot_scores: BallotScoresTable;
   conflicts: ConflictsTable;
   result_sheets: ResultSheetsTable;
+  webhooks: WebhooksTable;
+  webhook_deliveries: WebhookDeliveriesTable;
   outbox: OutboxTable;
   idempotency_keys: IdempotencyTable;
 }

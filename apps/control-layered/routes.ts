@@ -36,6 +36,7 @@ import {
   type PutSubmissionInput,
 } from "./services/submission-service.ts";
 import { addMember, createTeam, removeMember, teamView } from "./services/team-service.ts";
+import { createWebhook, type CreateWebhookInput } from "./services/webhook-service.ts";
 
 const userView = (u: UserRow) => ({
   id: u.id,
@@ -132,6 +133,28 @@ export function registerRoutes(s: Services, c: Chassis<UserRow>): void {
       jamView(t, await loadJam(s, t, rc(ctx.traceparent), ctx.params.slug!), ctx.user),
     ),
   }));
+  c.route(
+    "POST",
+    "/api/v1/jams/:slug/webhooks",
+    { schema: "webhook.schema.json#/$defs/CreateWebhook", auth: true },
+    async (ctx) => {
+      const hook = await tx((t) =>
+        createWebhook(
+          s,
+          t,
+          rc(ctx.traceparent),
+          me(ctx.user),
+          ctx.params.slug!,
+          ctx.body as CreateWebhookInput,
+        ),
+      );
+      return {
+        status: 201,
+        body: hook,
+        headers: { location: `/api/v1/jams/${hook.jamSlug}/webhooks/${hook.id}` },
+      };
+    },
+  );
   c.route(
     "POST",
     "/api/v1/jams/:slug/phase-transitions",

@@ -15,6 +15,11 @@ import { SqlStore } from "#adapters/sql/sql-store.ts";
 import { registerRest } from "#adapters/rest/rest.ts";
 import { registerGraphql } from "#adapters/graphql/graphql.ts";
 import { LogNotifier, OutboxDispatcher } from "#adapters/notifications/dispatcher.ts";
+import {
+  CapturingTransport,
+  FetchTransport,
+  WebhookNotifier,
+} from "#adapters/notifications/webhook.ts";
 
 export interface ServerOptions {
   testMode: boolean;
@@ -46,9 +51,16 @@ export async function createServer(
     uow,
     clock,
     ids: { next: (prefix) => `${prefix}_${randomBytes(6).toString("hex")}` },
+    secrets: { generate: () => randomBytes(32).toString("hex") },
     cover: coverSvg,
   });
-  const dispatcher = new OutboxDispatcher(uow, [new LogNotifier()]);
+  // test mode captures webhook deliveries instead of sending them (CS3)
+  const captured = new CapturingTransport();
+  const webhooks = new WebhookNotifier(
+    (event) => uc.webhookTargets(event),
+    opts.testMode ? captured : new FetchTransport(),
+  );
+  const dispatcher = new OutboxDispatcher(uow, [new LogNotifier(), webhooks]);
 
   const chassis = createChassis<User>({
     kata: "l13-kata-hexagonal-ddd",
@@ -60,6 +72,7 @@ export async function createServer(
     idempotency: () => idempotency,
     reset: async () => {
       idempotency.clear();
+      captured.clear();
       await reset();
     },
     events: (after) => uow.after(after),
@@ -67,6 +80,8 @@ export async function createServer(
   });
   registerRest(chassis, uc);
   registerGraphql(chassis, uc, { testMode: opts.testMode });
+  if (opts.testMode)
+    chassis.app.get("/__test__/webhook-deliveries", async () => ({ data: captured.deliveries }));
   chassis.app.addHook("onResponse", async () => {
     await dispatcher.dispatch();
   });

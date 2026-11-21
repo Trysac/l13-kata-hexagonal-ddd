@@ -84,6 +84,7 @@ beforeAll(async () => {
     uow: new SqlStore(database.db),
     clock,
     ids: { next: (prefix) => `${prefix}_${(++n).toString().padStart(6, "0")}` },
+    secrets: { generate: () => "s".repeat(32) },
     cover: () => null,
   });
   yoga = buildYoga(uc, { testMode: true });

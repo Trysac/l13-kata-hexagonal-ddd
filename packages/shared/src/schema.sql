@@ -131,6 +131,33 @@ create table if not exists result_sheets (
   entries jsonb not null
 );
 
+-- CS3: webhook subscriptions; the secret is kept to sign deliveries (shown once to the owner)
+create table if not exists webhooks (
+  seq bigserial unique,
+  id text primary key,
+  jam_id text not null references jams (id),
+  jam_slug text not null,
+  url text not null,
+  event_types jsonb not null,
+  secret text not null,
+  created_at timestamptz not null
+);
+create index if not exists webhooks_jam on webhooks (jam_slug);
+
+-- CS3, layered control: signed deliveries queued in the emitting transaction, then sent with
+-- exponential backoff (captured, never sent, in test mode)
+create table if not exists webhook_deliveries (
+  seq bigserial primary key,
+  webhook_id text not null references webhooks (id),
+  url text not null,
+  headers jsonb not null,
+  body text not null,
+  at text not null,
+  status text not null default 'pending' check (status in ('pending', 'delivered', 'failed')),
+  attempts int not null default 0,
+  next_attempt_at timestamptz not null default now()
+);
+
 create table if not exists outbox (
   seq bigserial primary key,
   event jsonb not null,

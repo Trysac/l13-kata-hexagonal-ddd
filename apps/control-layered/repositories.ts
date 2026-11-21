@@ -488,6 +488,59 @@ export const outbox = {
       .execute(),
 };
 
+/** CS3: webhook subscriptions (the secret signs every delivery). */
+export const webhooks = {
+  insert: (
+    tx: Tx,
+    w: {
+      id: string;
+      jam_id: string;
+      jam_slug: string;
+      url: string;
+      event_types: string[];
+      secret: string;
+      created_at: Date;
+    },
+  ) =>
+    tx
+      .insertInto("webhooks")
+      .values({ ...w, event_types: json(w.event_types) })
+      .execute(),
+  ofJam: (tx: Tx, jamSlug: string) =>
+    tx.selectFrom("webhooks").selectAll().where("jam_slug", "=", jamSlug).orderBy("seq").execute(),
+};
+
+export const webhookDeliveries = {
+  insert: (
+    tx: Tx,
+    d: {
+      webhook_id: string;
+      url: string;
+      headers: Record<string, string>;
+      body: string;
+      at: string;
+    },
+  ) =>
+    tx
+      .insertInto("webhook_deliveries")
+      .values({ ...d, headers: json(d.headers) })
+      .execute(),
+  all: (tx: Tx) => tx.selectFrom("webhook_deliveries").selectAll().orderBy("seq").execute(),
+  due: (tx: Tx, now: Date) =>
+    tx
+      .selectFrom("webhook_deliveries")
+      .selectAll()
+      .where("status", "=", "pending")
+      .where("next_attempt_at", "<=", now)
+      .orderBy("seq")
+      .execute(),
+  update: (
+    tx: Tx,
+    seq: string,
+    v: { status: "pending" | "delivered" | "failed"; attempts: number; next_attempt_at: Date },
+  ) => tx.updateTable("webhook_deliveries").set(v).where("seq", "=", seq).execute(),
+};
+
 export const idempotencyKeys = {
   get: (tx: Tx, scope: string) =>
     tx.selectFrom("idempotency_keys").selectAll().where("scope", "=", scope).executeTakeFirst(),

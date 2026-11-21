@@ -1,0 +1,97 @@
+{
+  "schema": "l13-cs-measure.v1",
+  "change": "CS3",
+  "base": "main",
+  "head": "882b95a",
+  "hexagonal": {
+    "files_touched": 9,
+    "lines_added": 352,
+    "lines_deleted": 4,
+    "contexts_touched": [
+      "notifications"
+    ],
+    "files": [
+      "adapters/memory/memory-store.ts",
+      "adapters/notifications/webhook.ts",
+      "adapters/rest/rest.ts",
+      "adapters/sql/sql-store.ts",
+      "apps/server/main.ts",
+      "packages/application/src/authorization.ts",
+      "packages/application/src/ports.ts",
+      "packages/application/src/usecases.ts",
+      "packages/domain/src/notifications/webhook-subscription.ts"
+    ],
+    "tests": {
+      "files_touched": 4,
+      "lines_added": 313,
+      "lines_deleted": 0,
+      "contexts_touched": [
+        "notifications"
+      ],
+      "files": [
+        "adapters/notifications/test/webhook.test.ts",
+        "packages/application/test/contracts/unit-of-work.contract.ts",
+        "packages/application/test/webhooks.test.ts",
+        "packages/domain/test/webhook-subscription.test.ts"
+      ]
+    },
+    "tests_broken_before_fix": 0
+  },
+  "control": {
+    "files_touched": 6,
+    "lines_added": 217,
+    "lines_deleted": 3,
+    "contexts_touched": [],
+    "files": [
+      "apps/control-layered/main.ts",
+      "apps/control-layered/repositories.ts",
+      "apps/control-layered/routes.ts",
+      "apps/control-layered/services/context.ts",
+      "apps/control-layered/services/webhook-delivery.ts",
+      "apps/control-layered/services/webhook-service.ts"
+    ],
+    "tests": {
+      "files_touched": 0,
+      "lines_added": 0,
+      "lines_deleted": 0,
+      "contexts_touched": [],
+      "files": []
+    },
+    "tests_broken_before_fix": 0
+  },
+  "shared": {
+    "files_touched": 3,
+    "lines_added": 82,
+    "lines_deleted": 0,
+    "contexts_touched": [],
+    "files": [
+      "packages/shared/src/db.ts",
+      "packages/shared/src/schema.sql",
+      "packages/shared/src/webhook-signature.ts"
+    ]
+  },
+  "shared_tests": {
+    "files_touched": 1,
+    "lines_added": 1,
+    "lines_deleted": 0,
+    "contexts_touched": [],
+    "files": [
+      "test/graphql-on-sql.test.ts"
+    ]
+  },
+  "tooling": {
+    "files_touched": 1,
+    "lines_added": 1,
+    "lines_deleted": 1,
+    "contexts_touched": [],
+    "files": [
+      "kata.config.json"
+    ]
+  },
+  "ci_minutes": 1.11,
+  "factory": {
+    "attempts_to_green": 1,
+    "human_interventions": 0
+  },
+  "notes": "writer subagent: 206701 tokens, 58 tool uses, 11.8 min; hexagonal applied first; one compile-only test edit (graphql-on-sql builds the use cases and needed the new secrets port); hexagonal retries in process (up to ~3.5 s per dead endpoint), control retries persisted but only on a later response"
+}

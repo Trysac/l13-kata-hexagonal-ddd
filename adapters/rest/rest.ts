@@ -6,7 +6,7 @@ import type { JudgeType, User } from "#domain/identity/user.ts";
 import type { NewJam } from "#domain/jams/jam.ts";
 import type { Phase } from "#domain/jams/phase.ts";
 import { DomainError } from "#domain/shared/domain.ts";
-import type { SubmissionInput, UseCases } from "#application/usecases.ts";
+import type { SubmissionInput, UseCases, WebhookInput } from "#application/usecases.ts";
 
 interface CreateJamBody extends Omit<NewJam, "schedule"> {
   schedule: { startsAt: string; submissionDeadline: string; judgingEndsAt: string };
@@ -117,6 +117,25 @@ export function registerRest(c: Chassis<User>, uc: UseCases): void {
         (ctx.body as { to: Phase }).to,
       ),
     }),
+  );
+
+  route(
+    "POST",
+    "/api/v1/jams/:slug/webhooks",
+    { schema: "webhook.schema.json#/$defs/CreateWebhook", auth: true },
+    async (ctx) => {
+      const hook = await uc.subscribeWebhook(
+        unit(ctx),
+        me(ctx),
+        ctx.params.slug!,
+        ctx.body as WebhookInput,
+      );
+      return {
+        status: 201,
+        body: hook,
+        headers: { location: `/api/v1/jams/${hook.jamSlug}/webhooks/${hook.id}` },
+      };
+    },
   );
 
   route(

@@ -7,6 +7,7 @@ import { DEFAULT_TEST_CLOCK, TestableClock } from "#shared/time.ts";
 import { idempotencyKeys, users, type UserRow } from "./repositories.ts";
 import { events, fingerprint, registerRoutes } from "./routes.ts";
 import type { Services } from "./services/context.ts";
+import { httpPost, listDeliveries, sendPending } from "./services/webhook-delivery.ts";
 
 export async function createControl(opts: {
   testMode: boolean;
@@ -38,6 +39,12 @@ export async function createControl(opts: {
     fingerprint: () => fingerprint(s),
   });
   registerRoutes(s, chassis);
+  // CS3: test mode lists the captured deliveries; otherwise the due ones are sent after each response
+  if (opts.testMode)
+    chassis.app.get("/__test__/webhook-deliveries", async () => ({
+      data: await listDeliveries(s.db),
+    }));
+  else chassis.app.addHook("onResponse", async () => sendPending(s.db, httpPost));
   return {
     ...chassis,
     close: async () => {

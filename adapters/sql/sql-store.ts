@@ -12,6 +12,7 @@ import { Submission } from "#domain/submissions/submission.ts";
 import { Ballot, type BallotState } from "#domain/judging/ballot.ts";
 import { ResultSheet } from "#domain/results/result-sheet.ts";
 import type { FinalEntry } from "#domain/results/scoring.ts";
+import { WebhookSubscription } from "#domain/notifications/webhook-subscription.ts";
 import { DomainError, type AggregateRoot } from "#domain/shared/domain.ts";
 import { toCloudEvent } from "#application/events.ts";
 import type {
@@ -712,6 +713,40 @@ export class SqlStore implements UnitOfWork, EventLog {
           sheet.version = 1;
           await outbox(sheet);
         },
+      },
+      webhooks: {
+        add: async (w) =>
+          void (await tx
+            .insertInto("webhooks")
+            .values({
+              id: w.state.id,
+              jam_id: w.state.jamId,
+              jam_slug: w.state.jamSlug,
+              url: w.state.url,
+              event_types: json(w.state.eventTypes),
+              secret: w.state.secret,
+              created_at: date(w.state.createdAt),
+            })
+            .execute()),
+        ofJam: async (jamSlug) =>
+          (
+            await tx
+              .selectFrom("webhooks")
+              .selectAll()
+              .where("jam_slug", "=", jamSlug)
+              .orderBy("seq")
+              .execute()
+          ).map((r) =>
+            WebhookSubscription.rehydrate({
+              id: r.id,
+              jamId: r.jam_id,
+              jamSlug: r.jam_slug,
+              url: r.url,
+              eventTypes: r.event_types as string[],
+              secret: r.secret,
+              createdAt: inst(r.created_at),
+            }),
+          ),
       },
     };
   }

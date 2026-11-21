@@ -69,3 +69,16 @@
   `judgeWeight`; a judgeType on a non-judge role is 400 before handle-taken.
 - In the control the judge-type rule went into routes.ts, where the demo-token rule already lived
   (no user service): the layered shape lets a rule land in the controller.
+
+## 2026-11-21 · T9 CS3 (HMAC-signed webhook)
+
+- Writer: 206,701 tokens, 58 tool uses, 11.8 min, 1 attempt to green on each side, 0 tests broken.
+- Hexagonal: a new WebhookSubscription aggregate (notifications context), a WebhookRepository
+  and SecretGenerator port, a webhook Notifier plugged into the existing outbox dispatcher.
+  Control: a webhook service plus deliveries queued inside `emit()` (same transaction as the event)
+  and sent after each response.
+- To record in ADR-0004 and SECURITY: retry policy (500 ms, 1 s, 2 s; 4 attempts; then dropped);
+  hexagonal retries run in process and can delay the dispatcher ~3.5 s per dead endpoint; the
+  control's persisted retries only run when a later response arrives; secrets are stored in plain
+  text (signing needs them); webhook URLs are only required to be https, with no block on private
+  addresses (SSRF advisory for a deployed version).
