@@ -17,3 +17,5 @@
 {"schema":"devlog.v1","type":"ci","at":"2026-11-20T23:58:05-05:00","branch":"chore/cs-tooling","sha":"25c97a8","target":"ci","conclusion":"success","minutes":0.92,"failed_step":null,"tests_total":150,"tests_failed":0}
 {"schema":"devlog.v1","type":"ci","at":"2026-11-20T23:59:10-05:00","branch":"main","sha":"d3c9504","target":"ci","conclusion":"success","minutes":0.97,"failed_step":null,"tests_total":150,"tests_failed":0}
 {"schema":"devlog.v1","type":"ci","at":"2026-11-21T00:06:06-05:00","branch":"change/cs1","sha":"d3c9504","target":"ci","conclusion":"success","minutes":1.28,"failed_step":null,"tests_total":164,"tests_failed":0}
+{"schema":"devlog.v1","type":"ci","at":"2026-11-21T00:07:24-05:00","branch":"main","sha":"5a9ae53","target":"ci","conclusion":"failure","minutes":0.06,"failed_step":"format","tests_total":164,"tests_failed":0}
+{"schema":"devlog.v1","type":"ci","at":"2026-11-21T00:07:36-05:00","branch":"main","sha":"5a9ae53","target":"ci","conclusion":"failure","minutes":0.09,"failed_step":"format","tests_total":164,"tests_failed":0}
