@@ -2,7 +2,7 @@
 // translates HTTP to use cases and DomainError codes to RFC 9457 problems; no rule lives here.
 import type { Chassis, Ctx, Res } from "#shared/chassis.ts";
 import { decodeCursor, encodeCursor, limitOf, Problem, statusOf } from "#shared/http.ts";
-import type { User } from "#domain/identity/user.ts";
+import type { JudgeType, User } from "#domain/identity/user.ts";
 import type { NewJam } from "#domain/jams/jam.ts";
 import type { Phase } from "#domain/jams/phase.ts";
 import { DomainError } from "#domain/shared/domain.ts";
@@ -56,15 +56,15 @@ export function registerRest(c: Chassis<User>, uc: UseCases): void {
     "/api/v1/auth/demo-token",
     { schema: "auth.schema.json#/$defs/DemoTokenRequest" },
     async (ctx) => {
-      const b = ctx.body as { role: User["role"]; handle: string };
-      const user = await uc.demoUser(unit(ctx), b.role, b.handle);
+      const b = ctx.body as { role: User["role"]; handle: string; judgeType?: JudgeType };
+      const user = await uc.demoUser(unit(ctx), b.role, b.handle, b.judgeType);
       return {
         status: 200,
         body: {
           accessToken: c.issuer().issue(user.id, user.role, user.handle),
           tokenType: "Bearer",
           expiresIn: 3600,
-          user: { ...user, judgeType: null, deleted: false },
+          user: { ...user, deleted: false },
         },
       };
     },

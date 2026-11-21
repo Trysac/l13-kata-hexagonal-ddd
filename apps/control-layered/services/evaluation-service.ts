@@ -68,7 +68,13 @@ export async function putRating(
   }
   const previous = await ballots.get(tx, sub.id, actor.id);
   const now = s.clock.now();
-  const weight = actor.role === "judge" ? jam.judge_weight : 1;
+  // CS2: a judge weighs what the jam gives their judge type at the time of rating
+  const weight =
+    actor.role !== "judge"
+      ? 1
+      : actor.judge_type === "guest"
+        ? jam.judge_weight_guest
+        : jam.judge_weight;
   await ballots.upsert(
     tx,
     {

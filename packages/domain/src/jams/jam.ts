@@ -1,7 +1,7 @@
 // Jam aggregate: schedule, phases (I1), hidden theme (I2), the submission window (I4) and the
 // evaluation window and weights (I6). It never reads a clock: callers pass `now`.
 import { AggregateRoot, DomainError, later, notBefore } from "../shared/domain.ts";
-import type { Role } from "../identity/user.ts";
+import type { Role, User } from "../identity/user.ts";
 import { before, linearPhasePolicy, type Phase, type PhasePolicy } from "./phase.ts";
 
 export type AiPolicy = "allowed" | "disclosed" | "forbidden";
@@ -19,6 +19,15 @@ export interface AiUsageCriterion {
   readonly enabled: boolean;
   readonly weight: number;
 }
+
+/** CS2: rating weight per judge type. */
+export interface JudgeWeights {
+  readonly staff: number;
+  readonly guest: number;
+}
+
+/** CS2: guests weigh 3 unless the jam says otherwise. */
+export const GUEST_JUDGE_DEFAULT_WEIGHT = 3;
 
 export interface Schedule {
   readonly startsAt: Temporal.Instant;
@@ -38,7 +47,7 @@ export interface JamState {
   aiPolicy: AiPolicy;
   graceMinutes: number;
   minRatings: number;
-  judgeWeight: number;
+  judgeWeights: JudgeWeights;
   criteria: Criterion[];
   aiUsageCriterion: AiUsageCriterion | null;
   schedule: Schedule;
@@ -63,6 +72,7 @@ export interface NewJam {
   graceMinutes?: number;
   minRatings?: number;
   judgeWeight?: number;
+  judgeWeights?: JudgeWeights;
   criteria: Criterion[];
   aiUsageCriterion?: AiUsageCriterion;
   schedule: Schedule;
@@ -139,7 +149,10 @@ export class Jam extends AggregateRoot {
       aiPolicy: input.aiPolicy ?? "disclosed",
       graceMinutes: grace,
       minRatings: input.minRatings ?? 3,
-      judgeWeight: input.judgeWeight ?? 2,
+      judgeWeights: {
+        staff: input.judgeWeights?.staff ?? input.judgeWeight ?? 2,
+        guest: input.judgeWeights?.guest ?? GUEST_JUDGE_DEFAULT_WEIGHT,
+      },
       criteria: [
         ...input.criteria.map((c) => ({ ...c })),
         ...(input.aiUsageCriterion?.enabled
@@ -300,8 +313,10 @@ export class Jam extends AggregateRoot {
       throw new DomainError("rating-closed", `jam is ${this.s.phase}`);
   }
 
-  raterWeight(role: Role): number {
-    return role === "judge" ? this.s.judgeWeight : 1;
+  /** I6 + CS2: participants weigh 1; judges weigh what the jam gives their judge type. */
+  raterWeight(rater: User): number {
+    if (rater.role !== "judge") return 1;
+    return rater.judgeType === "guest" ? this.s.judgeWeights.guest : this.s.judgeWeights.staff;
   }
 
   /** I6: the scores must cover exactly the jam's criteria; CS1: ai-usage only when AI was used. */

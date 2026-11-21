@@ -1,7 +1,14 @@
 // Use cases (driving side). Each runs in one unit of work: load aggregates, let them decide, save
 // them (their events go to the outbox in the same transaction). Authorization is checked here so
 // every primary adapter shares it.
-import { claimHandle, newUser, type Role, type User } from "#domain/identity/user.ts";
+import {
+  claimHandle,
+  newUser,
+  retype,
+  type JudgeType,
+  type Role,
+  type User,
+} from "#domain/identity/user.ts";
 import { Jam, type NewJam, type Transition } from "#domain/jams/jam.ts";
 import type { Phase } from "#domain/jams/phase.ts";
 import { Team } from "#domain/teams/team.ts";
@@ -109,12 +116,21 @@ export function createUseCases(d: Dependencies) {
   }
 
   return {
-    async demoUser(ctx: UnitContext, role: Role, handle: string): Promise<User> {
+    async demoUser(
+      ctx: UnitContext,
+      role: Role,
+      handle: string,
+      judgeType?: JudgeType,
+    ): Promise<User> {
       return uow.run(ctx, async (r) => {
         const existing = await r.users.byHandle(handle);
-        claimHandle(existing, role);
-        if (existing) return existing;
-        const user = newUser(ids.next("usr"), handle, role);
+        claimHandle(existing, role, judgeType);
+        if (existing) {
+          const retyped = retype(existing, judgeType);
+          if (retyped) await r.users.update(retyped);
+          return retyped ?? existing;
+        }
+        const user = newUser(ids.next("usr"), handle, role, judgeType);
         await r.users.add(user);
         return user;
       });
@@ -127,7 +143,7 @@ export function createUseCases(d: Dependencies) {
     async participant(id: string) {
       return uow.run({}, async (r) => {
         const u = await requireUser(r, id);
-        return { id: u.id, handle: u.handle, role: u.role, judgeType: null, deleted: false };
+        return { id: u.id, handle: u.handle, role: u.role, judgeType: u.judgeType, deleted: false };
       });
     },
 

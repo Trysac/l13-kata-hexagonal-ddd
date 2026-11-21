@@ -2,7 +2,7 @@
 // ballots (I6) and the result sheet (I7, I8).
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import { newUser } from "#domain/identity/user.ts";
+import { claimHandle, newUser, retype } from "#domain/identity/user.ts";
 import { Jam, type NewJam } from "#domain/jams/jam.ts";
 import { Team } from "#domain/teams/team.ts";
 import { Submission } from "#domain/submissions/submission.ts";
@@ -380,5 +380,56 @@ describe("AI usage criterion (CS1)", () => {
       fun: 4,
       art: 4,
     });
+  });
+});
+
+describe("Judge types (CS2)", () => {
+  const guest = newUser("j2", "gina", "judge", "guest");
+
+  it("judges default to staff; other roles have no judge type and cannot take one", () => {
+    expect(judge.judgeType).toBe("staff");
+    expect(guest.judgeType).toBe("guest");
+    expect(ana.judgeType).toBeNull();
+    expect(code(() => newUser("p9", "pia", "participant", "guest"))).toBe("validation-failed");
+    expect(code(() => claimHandle(null, "organizer", "staff"))).toBe("validation-failed");
+  });
+
+  it("claiming a judge handle with another type retypes the judge", () => {
+    expect(retype(judge, "guest")).toEqual({ ...judge, judgeType: "guest" });
+    expect(retype(judge, "staff")).toBeNull();
+    expect(retype(judge, undefined)).toBeNull();
+  });
+
+  it("jams weigh staff 2 and guests 3 by default; judgeWeight alone sets the staff weight", () => {
+    expect(Jam.schedule("x", "o", input(), T0).state.judgeWeights).toEqual({ staff: 2, guest: 3 });
+    expect(Jam.schedule("x", "o", input({ judgeWeight: 5 }), T0).state.judgeWeights).toEqual({
+      staff: 5,
+      guest: 3,
+    });
+    expect(
+      Jam.schedule("x", "o", input({ judgeWeight: 5, judgeWeights: { staff: 1, guest: 4 } }), T0)
+        .state.judgeWeights,
+    ).toEqual({ staff: 1, guest: 4 });
+  });
+
+  it("a ballot weighs what the jam gives the rater's judge type at the time of rating", () => {
+    const { jam, team } = runningJam({ judgeWeights: { staff: 1, guest: 4 } });
+    const sub = Submission.submit("s1", jam, team, "p1", content, undefined, at(30));
+    jam.refresh(at(80));
+    jam.advance(org.id, "judging", at(80));
+    const ctx = (rater: typeof judge) => ({
+      jam,
+      submission: sub,
+      team,
+      rater,
+      conflicted: false,
+    });
+    const scores = { fun: 4, art: 4 };
+    expect(Ballot.cast(ctx(guest), scores, at(81)).state.weight).toBe(4);
+    const staffBallot = Ballot.cast(ctx(judge), scores, at(81));
+    expect(staffBallot.state.weight).toBe(1);
+    expect(Ballot.cast(ctx(ben), scores, at(81)).state.weight).toBe(1);
+    staffBallot.replace(ctx(retype(judge, "guest")!), scores, at(82));
+    expect(staffBallot.state.weight).toBe(4);
   });
 });

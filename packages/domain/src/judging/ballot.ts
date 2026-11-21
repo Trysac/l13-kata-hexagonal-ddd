@@ -69,7 +69,7 @@ export class Ballot extends AggregateRoot {
       submissionId: ctx.submission.id,
       raterId: ctx.rater.id,
       raterRole: ctx.rater.role as "participant" | "judge",
-      weight: ctx.jam.raterWeight(ctx.rater.role),
+      weight: ctx.jam.raterWeight(ctx.rater),
       scores: { ...scores },
       createdAt: now,
       updatedAt: now,
@@ -84,7 +84,7 @@ export class Ballot extends AggregateRoot {
     assertScores(ctx, scores);
     Object.assign(this.s, {
       scores: { ...scores },
-      weight: ctx.jam.raterWeight(ctx.rater.role),
+      weight: ctx.jam.raterWeight(ctx.rater),
       updatedAt: now,
     });
     this.recordCast(ctx, true, now);

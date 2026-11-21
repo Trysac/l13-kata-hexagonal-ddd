@@ -7,7 +7,9 @@ create table if not exists users (
   id text primary key,
   seq bigserial unique,
   handle text not null unique,
-  role text not null check (role in ('organizer', 'participant', 'judge'))
+  role text not null check (role in ('organizer', 'participant', 'judge')),
+  -- CS2: staff or guest for judges, null for other roles
+  judge_type text check (judge_type in ('staff', 'guest'))
 );
 
 create table if not exists jams (
@@ -24,6 +26,8 @@ create table if not exists jams (
   grace_minutes int not null,
   min_ratings int not null,
   judge_weight int not null,
+  -- CS2: judge_weight is the staff weight; guests weigh judge_weight_guest
+  judge_weight_guest int not null default 3,
   -- CS1: the aiUsageCriterion as declared (null when absent); ai-usage itself is in jam_criteria
   ai_usage_enabled boolean,
   ai_usage_weight int,

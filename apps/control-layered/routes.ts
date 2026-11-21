@@ -3,7 +3,7 @@
 import type { Transaction } from "kysely";
 import type { Chassis } from "#shared/chassis.ts";
 import type { DB } from "#shared/db.ts";
-import { decodeCursor, encodeCursor, limitOf, newId, Problem } from "#shared/http.ts";
+import { decodeCursor, encodeCursor, invalid, limitOf, newId, Problem } from "#shared/http.ts";
 import {
   ballots,
   conflicts,
@@ -37,6 +37,14 @@ import {
 } from "./services/submission-service.ts";
 import { addMember, createTeam, removeMember, teamView } from "./services/team-service.ts";
 
+const userView = (u: UserRow) => ({
+  id: u.id,
+  handle: u.handle,
+  role: u.role,
+  judgeType: u.judge_type,
+  deleted: false,
+});
+
 export function registerRoutes(s: Services, c: Chassis<UserRow>): void {
   const tx = <T>(fn: (t: Transaction<DB>) => Promise<T>) => s.db.transaction().execute(fn);
   const rc = (traceparent?: string): RequestContext => (traceparent ? { traceparent } : {});
@@ -47,7 +55,14 @@ export function registerRoutes(s: Services, c: Chassis<UserRow>): void {
     "/api/v1/auth/demo-token",
     { schema: "auth.schema.json#/$defs/DemoTokenRequest" },
     async (ctx) => {
-      const b = ctx.body as { role: UserRow["role"]; handle: string };
+      const b = ctx.body as {
+        role: UserRow["role"];
+        handle: string;
+        judgeType?: "staff" | "guest";
+      };
+      // CS2: judgeType applies only to judges (default staff)
+      if (b.judgeType && b.role !== "judge")
+        throw invalid("/judgeType", "judgeType applies only to judges");
       const user = await tx(async (t) => {
         const existing = await users.byHandle(t, b.handle);
         if (existing) {
@@ -57,9 +72,18 @@ export function registerRoutes(s: Services, c: Chassis<UserRow>): void {
               "handle-taken",
               `handle ${b.handle} is used by a ${existing.role}`,
             );
+          if (b.judgeType && existing.judge_type !== b.judgeType) {
+            await users.setJudgeType(t, existing.id, b.judgeType);
+            return { ...existing, judge_type: b.judgeType };
+          }
           return existing;
         }
-        const u: UserRow = { id: newId("usr"), handle: b.handle, role: b.role };
+        const u: UserRow = {
+          id: newId("usr"),
+          handle: b.handle,
+          role: b.role,
+          judge_type: b.role === "judge" ? (b.judgeType ?? "staff") : null,
+        };
         await users.insert(t, u);
         return u;
       });
@@ -69,7 +93,7 @@ export function registerRoutes(s: Services, c: Chassis<UserRow>): void {
           accessToken: c.issuer().issue(user.id, user.role, user.handle),
           tokenType: "Bearer",
           expiresIn: 3600,
-          user: { ...user, judgeType: null, deleted: false },
+          user: userView(user),
         },
       };
     },
@@ -277,7 +301,7 @@ export function registerRoutes(s: Services, c: Chassis<UserRow>): void {
   c.route("GET", "/api/v1/participants/:participantId", {}, async (ctx) => {
     const u = await users.byId(s.db, ctx.params.participantId!);
     if (!u) throw new Problem(404, "not-found", "participant not found");
-    return { status: 200, body: { ...u, judgeType: null, deleted: false } };
+    return { status: 200, body: userView(u) };
   });
 }
 
