@@ -1,5 +1,6 @@
 // Layered control — composition: database (PGlite in local-lite mode), clock, chassis, routes.
 //   KATAJAM_TEST_MODE=true node apps/control-layered/main.ts     (port KATAJAM_PORT, default 21310)
+import { appliedChangeScenarios } from "#shared/kata-config.ts";
 import { createChassis, type Chassis, type IdempotencyStore } from "#shared/chassis.ts";
 import { openPGlite } from "#shared/db.ts";
 import { DEFAULT_TEST_CLOCK, TestableClock } from "#shared/time.ts";
@@ -29,7 +30,7 @@ export async function createControl(opts: {
     architecture: "layered",
     testMode: opts.testMode,
     clock,
-    changeScenarios: [],
+    changeScenarios: appliedChangeScenarios(),
     findActiveUser: async (id) => (await users.byId(s.db, id)) ?? null,
     idempotency: () => store,
     reset: () => database.reset(),

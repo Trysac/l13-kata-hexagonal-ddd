@@ -1,6 +1,7 @@
 // Composition root of the hexagonal server: picks the secondary adapters (STORE=pglite|memory),
 // builds the use cases and plugs the primary adapters (REST and GraphQL).
 //   KATAJAM_TEST_MODE=true node apps/server/main.ts      (port KATAJAM_PORT, default 21300)
+import { appliedChangeScenarios } from "#shared/kata-config.ts";
 import { randomBytes } from "node:crypto";
 import { createChassis, MemoryIdempotencyStore, type Chassis } from "#shared/chassis.ts";
 import { coverSvg } from "#shared/cover.ts";
@@ -54,7 +55,7 @@ export async function createServer(
     architecture: "hexagonal-ddd",
     testMode: opts.testMode,
     clock,
-    changeScenarios: [],
+    changeScenarios: appliedChangeScenarios(),
     findActiveUser: (id) => uc.findUser(id),
     idempotency: () => idempotency,
     reset: async () => {
