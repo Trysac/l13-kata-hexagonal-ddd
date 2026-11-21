@@ -2,6 +2,7 @@
 // application, the memory store and the sw adapter; plus dist/demo-seed.ndjson, the demo jam of
 // the seed snapshot.
 // `node:crypto` (memory store event ids, cover image) is replaced by a small browser shim.
+// The JSON Schemas adapters/sw validates bodies with are bundled without their annotations.
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { defineConfig, type Plugin } from "vite";
@@ -27,10 +28,35 @@ function demoSeed(): Plugin {
   };
 }
 
+const ANNOTATIONS = new Set(["title", "description", "examples", "$comment"]);
+
+/** Drops annotation keywords from the bundled spec schemas (they never affect validation). */
+function leanSchemas(): Plugin {
+  const strip = (v: unknown): unknown =>
+    Array.isArray(v)
+      ? v.map(strip)
+      : v && typeof v === "object"
+        ? Object.fromEntries(
+            Object.entries(v)
+              .filter(([k, x]) => !(ANNOTATIONS.has(k) && typeof x !== "object"))
+              .map(([k, x]) => [k, strip(x)]),
+          )
+        : v;
+  return {
+    name: "lean-schemas",
+    enforce: "pre",
+    transform(code, id) {
+      if (!/[\\/]vendor[\\/]katajam-spec[\\/]schemas[\\/][^\\/]+\.schema\.json$/.test(id))
+        return null;
+      return { code: JSON.stringify(strip(JSON.parse(code))), map: null };
+    },
+  };
+}
+
 export default defineConfig({
   root,
   publicDir: false,
-  plugins: [demoSeed()],
+  plugins: [demoSeed(), leanSchemas()],
   resolve: {
     alias: [
       {
