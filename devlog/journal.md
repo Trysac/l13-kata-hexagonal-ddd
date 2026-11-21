@@ -82,3 +82,15 @@
   control's persisted retries only run when a later response arrives; secrets are stored in plain
   text (signing needs them); webhook URLs are only required to be https, with no block on private
   addresses (SSRF advisory for a deployed version).
+
+## 2026-11-21 · T9 CS4 (deadline extension across time zones)
+
+- Writer: 187,235 tokens, 47 tool uses, 10.6 min, 1 attempt to green on each side, 0 tests broken.
+- Hexagonal: the whole rule is `Jam.extendDeadline` (phases allowed, days in the jam zone then
+  exact hours/minutes, `DeadlineExtended`); two fast-check properties (exact shifts keep durations
+  and order; days keep local noon in four DST zones). The SQL jam update only persisted the phase
+  until now: a latent adapter gap the contract suite now covers.
+- Risk: none by the high-risk list. The writer named item 1 (new jsonb column); it is additive
+  with a default and there is no deployed database yet (schema applied fresh), so no verifier.
+- Advisory (spec gap, kept as the oracle): a `days` shift across a fall-back change can shrink
+  the gap between deadline + grace and judgingEndsAt by up to 1 h; the order is not re-checked.

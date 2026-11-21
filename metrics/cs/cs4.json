@@ -1,0 +1,87 @@
+{
+  "schema": "l13-cs-measure.v1",
+  "change": "CS4",
+  "base": "main",
+  "head": "ca6d83e",
+  "hexagonal": {
+    "files_touched": 7,
+    "lines_added": 116,
+    "lines_deleted": 3,
+    "contexts_touched": [
+      "jams"
+    ],
+    "files": [
+      "adapters/rest/rest.ts",
+      "adapters/sql/sql-store.ts",
+      "packages/application/src/authorization.ts",
+      "packages/application/src/usecases.ts",
+      "packages/application/src/views.ts",
+      "packages/domain/src/jams/jam.ts",
+      "packages/domain/src/shared/domain.ts"
+    ],
+    "tests": {
+      "files_touched": 2,
+      "lines_added": 181,
+      "lines_deleted": 0,
+      "contexts_touched": [],
+      "files": [
+        "packages/application/test/contracts/unit-of-work.contract.ts",
+        "packages/domain/test/aggregates.test.ts"
+      ]
+    },
+    "tests_broken_before_fix": 0
+  },
+  "control": {
+    "files_touched": 3,
+    "lines_added": 93,
+    "lines_deleted": 2,
+    "contexts_touched": [
+      "jams"
+    ],
+    "files": [
+      "apps/control-layered/repositories.ts",
+      "apps/control-layered/routes.ts",
+      "apps/control-layered/services/jam-service.ts"
+    ],
+    "tests": {
+      "files_touched": 0,
+      "lines_added": 0,
+      "lines_deleted": 0,
+      "contexts_touched": [],
+      "files": []
+    },
+    "tests_broken_before_fix": 0
+  },
+  "shared": {
+    "files_touched": 2,
+    "lines_added": 10,
+    "lines_deleted": 0,
+    "contexts_touched": [],
+    "files": [
+      "packages/shared/src/db.ts",
+      "packages/shared/src/schema.sql"
+    ]
+  },
+  "shared_tests": {
+    "files_touched": 0,
+    "lines_added": 0,
+    "lines_deleted": 0,
+    "contexts_touched": [],
+    "files": []
+  },
+  "tooling": {
+    "files_touched": 1,
+    "lines_added": 1,
+    "lines_deleted": 1,
+    "contexts_touched": [],
+    "files": [
+      "kata.config.json"
+    ]
+  },
+  "ci_minutes": 2.05,
+  "factory": {
+    "attempts_to_green": 1,
+    "human_interventions": 0
+  },
+  "notes": "writer subagent: 187235 tokens, 47 tool uses, 10.6 min; hexagonal applied first; the SQL jam update had to learn the moved instants (latent gap: it only wrote phase); DST fall-back days shift may shrink the gap to judgingEndsAt by up to 1 h (unchecked, as the oracle)"
+}
