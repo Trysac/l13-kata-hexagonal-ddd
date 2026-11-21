@@ -1,0 +1,1105 @@
+sh scripts/ci.sh
+==> format
+Checking formatting...
+All matched files use Prettier code style!
+==> lint
+==> types
+==> types-demo
+==> deps
+
+✔ no dependency violations found (90 modules, 326 dependencies cruised)
+
+==> deps-clean
+
+✔ no dependency violations found (90 modules, 326 dependencies cruised)
+
+==> unit
+
+ RUN  v5.1.1 <repo>
+      Coverage enabled with v8
+
+ ✓ test/core-review-fixes.test.ts (21 tests) 13788ms
+   ✓ core review fixes (hexagonal memory) (4)
+     ✓ code-B1: a deleted- pseudonym is not claimable, whatever the role 353ms
+   ✓ core review fixes (hexagonal pglite) (4)
+     ✓ code-B1: a deleted- pseudonym is not claimable, whatever the role 1922ms
+     ✓ sec-M2: the handle-taken problem does not echo the handle 1350ms
+     ✓ sec-m2: test mode rejects a foreign Host or Origin and non-JSON test bodies 1501ms
+     ✓ sec-n3: traceparent is echoed only when it is valid 1444ms
+   ✓ core review fixes (control) (4)
+     ✓ code-B1: a deleted- pseudonym is not claimable, whatever the role 1459ms
+     ✓ sec-M2: the handle-taken problem does not echo the handle 1475ms
+     ✓ sec-m2: test mode rejects a foreign Host or Origin and non-JSON test bodies 1400ms
+     ✓ sec-n3: traceparent is echoed only when it is valid 1487ms
+   ✓ sec-n4: pre-push decides from the refs git passes on stdin (1)
+     ✓ runs the gate unless every pushed ref only touches devlog/ 1051ms
+ ✓ adapters/sql/test/sql-store.test.ts (14 tests) 19012ms
+   ✓ ports contract — sql on PGlite (14)
+     ✓ users: add, find by id and by handle 1230ms
+     ✓ users: judge types round trip and can be updated (CS2) 898ms
+     ✓ jams: round trip of the judge weights (CS2) 1364ms
+     ✓ jams: an extended schedule and its extensions round trip (CS4) 1300ms
+     ✓ jams: round trip of the AI usage criterion (CS1) 1296ms
+     ✓ users and teams: batch reads skip unknown ids and accept an empty list 1286ms
+     ✓ jams: round trip, version check, newest-first pages and outbox events 1362ms
+     ✓ a failing unit of work leaves no trace, events included 1358ms
+     ✓ teams: memberships, one active team per jam, case-insensitive names, former members 1437ms
+     ✓ submissions, ballots, conflicts and an immutable result sheet 1354ms
+     ✓ teams, submissions and ballots: a stale save loses (concurrent-modification) 1487ms
+     ✓ webhooks: subscriptions of a jam round trip with their secret, oldest first (CS3) 1453ms
+     ✓ users: a deleted participant is pseudonymized and forgotten by open teams (CS5, I9) 1575ms
+     ✓ event log: undispatched events are handed over once, in order 1573ms
+ ✓ test/dependency-rules.test.ts (14 tests) 1455ms
+ ✓ test/cs5-idempotency-cache.test.ts (3 tests) 6417ms
+   ✓ CS5 idempotency cache (hexagonal pglite) (1)
+     ✓ replays show the pseudonym after the participant is deleted 2046ms
+   ✓ CS5 idempotency cache (control) (1)
+     ✓ replays show the pseudonym after the participant is deleted 3875ms
+ ✓ test/graphql-on-sql.test.ts (8 tests) 2821ms
+ ✓ apps/browser-demo/test/runtime.test.ts (3 tests) 762ms
+   ✓ demo worker runtime (3)
+     ✓ retries the seed fetch after a failure, and restart() recovers 468ms
+ ✓ packages/domain/test/scoring.test.ts (19 tests) 176ms
+ ✓ apps/browser-demo/test/browser-demo.test.ts (17 tests) 548ms
+ ✓ adapters/sw/test/schema.test.ts (48 tests) 78ms
+ ✓ packages/domain/test/aggregates.test.ts (38 tests) 58ms
+ ✓ apps/browser-demo/test/sw-adapter.test.ts (8 tests) 41ms
+ ✓ adapters/notifications/test/dispatcher.test.ts (2 tests) 36ms
+ ✓ packages/application/test/participant-deletion.test.ts (5 tests) 23ms
+ ✓ adapters/memory/test/memory-store.test.ts (15 tests) 28ms
+ ✓ packages/application/test/review-fixes.test.ts (2 tests) 19ms
+ ✓ packages/application/test/webhooks.test.ts (4 tests) 12ms
+ ✓ packages/domain/test/domain-rules.test.ts (38 tests) 17ms
+ ✓ test/server-graphql.test.ts (4 tests) 139ms
+ ✓ apps/browser-demo/test/headers.test.ts (5 tests) 12ms
+ ✓ adapters/notifications/test/webhook.test.ts (5 tests) 8ms
+ ✓ packages/domain/test/webhook-subscription.test.ts (4 tests) 5ms
+
+ Test Files  21 passed (21)
+      Tests  277 passed (277)
+   Start at  11:02:54
+   Duration  30.00s (tests 82%, import 16%, worker 1%, transform 1%)
+
+    Isolate  21 workers spawned · ~162ms startup each (spawn + environment, per file)
+             at least ~1.54s faster with isolate: false — reuses workers across files instead of one per file
+
+JUNIT report written to <repo>/reports/junit-unit.xml
+ % Coverage report from v8
+
+=============================== Coverage summary ===============================
+Statements   : 78.85% ( 2114/2681 )
+Branches     : 71.74% ( 1041/1451 )
+Functions    : 79.31% ( 690/870 )
+Lines        : 80.44% ( 1897/2358 )
+================================================================================
+==> readme-tables
+ok    <repo>\README.md
+ok    <repo>\README.es.md
+source commit 73c0465, measured 2026-11-21T08:34:55Z
+==> demo-build
+npx -y pnpm@10.34.9 exec vite build --config apps/browser-demo/vite.config.ts
+vite v8.3.8 building client environment for production...
+transforming...
+✓ 6 modules transformed.
+rendering chunks...
+computing gzip size...
+apps/browser-demo/dist/index.html                 3.86 kB │ gzip: 1.40 kB
+apps/browser-demo/dist/assets/index-CL_6Knui.css  6.99 kB │ gzip: 2.19 kB
+apps/browser-demo/dist/assets/index-DcO4rLjo.js   7.45 kB │ gzip: 3.38 kB
+
+✓ built in 105ms
+npx -y pnpm@10.34.9 exec vite build --config apps/browser-demo/vite.sw.config.ts
+vite v8.3.8 building client environment for production...
+transforming...
+✓ 34 modules transformed.
+rendering chunks...
+computing gzip size...
+apps/browser-demo/dist/demo-seed.ndjson  115.16 kB
+apps/browser-demo/dist/sw.js              66.08 kB │ gzip: 19.60 kB
+
+✓ built in 43ms
+==> conformance-control
+running 59 Hurl files against http://127.0.0.1:21310
+Success conformance\hurl\01-operations-health.hurl (4 request(s) in 88 ms)
+--------------------------------------------------------------------------------
+Executed files:    1
+Executed requests: 4 (40.4/s)
+Succeeded files:   1 (100.0%)
+Failed files:      0 (0.0%)
+Duration:          99 ms (0h:0m:0s:99ms)
+
+Success conformance\hurl\02-operations-meta-metrics.hurl (3 request(s) in 75 ms)
+--------------------------------------------------------------------------------
+Executed files:    1
+Executed requests: 3 (35.3/s)
+Succeeded files:   1 (100.0%)
+Failed files:      0 (0.0%)
+Duration:          85 ms (0h:0m:0s:85ms)
+
+Success conformance\hurl\03-test-mode-clock.hurl (7 request(s) in 110 ms)
+--------------------------------------------------------------------------------
+Executed files:    1
+Executed requests: 7 (57.4/s)
+Succeeded files:   1 (100.0%)
+Failed files:      0 (0.0%)
+Duration:          122 ms (0h:0m:0s:122ms)
+
+Success conformance\hurl\04-auth-demo-token-jwks.hurl (5 request(s) in 58 ms)
+--------------------------------------------------------------------------------
+Executed files:    1
+Executed requests: 5 (74.6/s)
+Succeeded files:   1 (100.0%)
+Failed files:      0 (0.0%)
+Duration:          67 ms (0h:0m:0s:67ms)
+
+Success conformance\hurl\05-auth-handle-taken.hurl (4 request(s) in 60 ms)
+--------------------------------------------------------------------------------
+Executed files:    1
+Executed requests: 4 (56.3/s)
+Succeeded files:   1 (100.0%)
+Failed files:      0 (0.0%)
+Duration:          71 ms (0h:0m:0s:71ms)
+
+Success conformance\hurl\06-auth-missing-token.hurl (3 request(s) in 49 ms)
+--------------------------------------------------------------------------------
+Executed files:    1
+Executed requests: 3 (51.7/s)
+Succeeded files:   1 (100.0%)
+Failed files:      0 (0.0%)
+Duration:          58 ms (0h:0m:0s:58ms)
+
+Success conformance\hurl\07-auth-invalid-token.hurl (7 request(s) in 122 ms)
+--------------------------------------------------------------------------------
+Executed files:    1
+Executed requests: 7 (52.2/s)
+Succeeded files:   1 (100.0%)
+Failed files:      0 (0.0%)
+Duration:          134 ms (0h:0m:0s:134ms)
+
+Success conformance\hurl\08-auth-wrong-role.hurl (3 request(s) in 63 ms)
+--------------------------------------------------------------------------------
+Executed files:    1
+Executed requests: 3 (42.3/s)
+Succeeded files:   1 (100.0%)
+Failed files:      0 (0.0%)
+Duration:          71 ms (0h:0m:0s:71ms)
+
+Success conformance\hurl\09-jams-create.hurl (4 request(s) in 48 ms)
+--------------------------------------------------------------------------------
+Executed files:    1
+Executed requests: 4 (71.4/s)
+Succeeded files:   1 (100.0%)
+Failed files:      0 (0.0%)
+Duration:          56 ms (0h:0m:0s:56ms)
+
+Success conformance\hurl\10-jams-validation.hurl (9 request(s) in 55 ms)
+--------------------------------------------------------------------------------
+Executed files:    1
+Executed requests: 9 (140.6/s)
+Succeeded files:   1 (100.0%)
+Failed files:      0 (0.0%)
+Duration:          64 ms (0h:0m:0s:64ms)
+
+Success conformance\hurl\11-jams-slug-taken.hurl (5 request(s) in 34 ms)
+--------------------------------------------------------------------------------
+Executed files:    1
+Executed requests: 5 (113.6/s)
+Succeeded files:   1 (100.0%)
+Failed files:      0 (0.0%)
+Duration:          44 ms (0h:0m:0s:44ms)
+
+Success conformance\hurl\12-jams-list-cursor.hurl (10 request(s) in 126 ms)
+--------------------------------------------------------------------------------
+Executed files:    1
+Executed requests: 10 (74.1/s)
+Succeeded files:   1 (100.0%)
+Failed files:      0 (0.0%)
+Duration:          135 ms (0h:0m:0s:135ms)
+
+Success conformance\hurl\13-jams-invalid-cursor.hurl (4 request(s) in 33 ms)
+--------------------------------------------------------------------------------
+Executed files:    1
+Executed requests: 4 (102.6/s)
+Succeeded files:   1 (100.0%)
+Failed files:      0 (0.0%)
+Duration:          39 ms (0h:0m:0s:39ms)
+
+Success conformance\hurl\14-jams-theme-hidden.hurl (10 request(s) in 50 ms)
+--------------------------------------------------------------------------------
+Executed files:    1
+Executed requests: 10 (169.5/s)
+Succeeded files:   1 (100.0%)
+Failed files:      0 (0.0%)
+Duration:          59 ms (0h:0m:0s:59ms)
+
+Success conformance\hurl\15-jams-phase-order.hurl (8 request(s) in 67 ms)
+--------------------------------------------------------------------------------
+Executed files:    1
+Executed requests: 8 (106.7/s)
+Succeeded files:   1 (100.0%)
+Failed files:      0 (0.0%)
+Duration:          75 ms (0h:0m:0s:75ms)
+
+Success conformance\hurl\16-jams-phase-owner-only.hurl (8 request(s) in 43 ms)
+--------------------------------------------------------------------------------
+Executed files:    1
+Executed requests: 8 (160.0/s)
+Succeeded files:   1 (100.0%)
+Failed files:      0 (0.0%)
+Duration:          50 ms (0h:0m:0s:50ms)
+
+Success conformance\hurl\17-jams-scheduled-transitions.hurl (20 request(s) in 90 ms)
+--------------------------------------------------------------------------------
+Executed files:    1
+Executed requests: 20 (194.2/s)
+Succeeded files:   1 (100.0%)
+Failed files:      0 (0.0%)
+Duration:          103 ms (0h:0m:0s:103ms)
+
+Success conformance\hurl\18-not-found.hurl (6 request(s) in 40 ms)
+--------------------------------------------------------------------------------
+Executed files:    1
+Executed requests: 6 (130.4/s)
+Succeeded files:   1 (100.0%)
+Failed files:      0 (0.0%)
+Duration:          46 ms (0h:0m:0s:46ms)
+
+Success conformance\hurl\19-idempotency-replay.hurl (7 request(s) in 68 ms)
+--------------------------------------------------------------------------------
+Executed files:    1
+Executed requests: 7 (88.6/s)
+Succeeded files:   1 (100.0%)
+Failed files:      0 (0.0%)
+Duration:          79 ms (0h:0m:0s:79ms)
+
+Success conformance\hurl\20-idempotency-mismatch.hurl (7 request(s) in 57 ms)
+--------------------------------------------------------------------------------
+Executed files:    1
+Executed requests: 7 (104.5/s)
+Succeeded files:   1 (100.0%)
+Failed files:      0 (0.0%)
+Duration:          67 ms (0h:0m:0s:67ms)
+
+Success conformance\hurl\21-teams-create.hurl (8 request(s) in 54 ms)
+--------------------------------------------------------------------------------
+Executed files:    1
+Executed requests: 8 (131.1/s)
+Succeeded files:   1 (100.0%)
+Failed files:      0 (0.0%)
+Duration:          61 ms (0h:0m:0s:61ms)
+
+Success conformance\hurl\22-teams-name-taken.hurl (8 request(s) in 46 ms)
+--------------------------------------------------------------------------------
+Executed files:    1
+Executed requests: 8 (148.1/s)
+Succeeded files:   1 (100.0%)
+Failed files:      0 (0.0%)
+Duration:          54 ms (0h:0m:0s:54ms)
+
+Success conformance\hurl\23-teams-join.hurl (13 request(s) in 80 ms)
+--------------------------------------------------------------------------------
+Executed files:    1
+Executed requests: 13 (142.9/s)
+Succeeded files:   1 (100.0%)
+Failed files:      0 (0.0%)
+Duration:          91 ms (0h:0m:0s:91ms)
+
+Success conformance\hurl\24-teams-one-per-jam.hurl (13 request(s) in 55 ms)
+--------------------------------------------------------------------------------
+Executed files:    1
+Executed requests: 13 (206.3/s)
+Succeeded files:   1 (100.0%)
+Failed files:      0 (0.0%)
+Duration:          63 ms (0h:0m:0s:63ms)
+
+Success conformance\hurl\25-teams-full.hurl (11 request(s) in 87 ms)
+--------------------------------------------------------------------------------
+Executed files:    1
+Executed requests: 11 (113.4/s)
+Succeeded files:   1 (100.0%)
+Failed files:      0 (0.0%)
+Duration:          97 ms (0h:0m:0s:97ms)
+
+Success conformance\hurl\26-teams-closed-phases.hurl (12 request(s) in 55 ms)
+--------------------------------------------------------------------------------
+Executed files:    1
+Executed requests: 12 (193.5/s)
+Succeeded files:   1 (100.0%)
+Failed files:      0 (0.0%)
+Duration:          62 ms (0h:0m:0s:62ms)
+
+Success conformance\hurl\27-teams-leave.hurl (22 request(s) in 122 ms)
+--------------------------------------------------------------------------------
+Executed files:    1
+Executed requests: 22 (166.7/s)
+Succeeded files:   1 (100.0%)
+Failed files:      0 (0.0%)
+Duration:          132 ms (0h:0m:0s:132ms)
+
+Success conformance\hurl\28-teams-participants-only.hurl (10 request(s) in 58 ms)
+--------------------------------------------------------------------------------
+Executed files:    1
+Executed requests: 10 (149.3/s)
+Succeeded files:   1 (100.0%)
+Failed files:      0 (0.0%)
+Duration:          67 ms (0h:0m:0s:67ms)
+
+Success conformance\hurl\29-submissions-create-revise.hurl (12 request(s) in 51 ms)
+--------------------------------------------------------------------------------
+Executed files:    1
+Executed requests: 12 (196.7/s)
+Succeeded files:   1 (100.0%)
+Failed files:      0 (0.0%)
+Duration:          61 ms (0h:0m:0s:61ms)
+
+Success conformance\hurl\30-submissions-not-member.hurl (11 request(s) in 83 ms)
+--------------------------------------------------------------------------------
+Executed files:    1
+Executed requests: 11 (113.4/s)
+Succeeded files:   1 (100.0%)
+Failed files:      0 (0.0%)
+Duration:          97 ms (0h:0m:0s:97ms)
+
+Success conformance\hurl\31-submissions-not-open.hurl (8 request(s) in 43 ms)
+--------------------------------------------------------------------------------
+Executed files:    1
+Executed requests: 8 (156.9/s)
+Succeeded files:   1 (100.0%)
+Failed files:      0 (0.0%)
+Duration:          51 ms (0h:0m:0s:51ms)
+
+Success conformance\hurl\32-submissions-late-grace.hurl (15 request(s) in 56 ms)
+--------------------------------------------------------------------------------
+Executed files:    1
+Executed requests: 15 (220.6/s)
+Succeeded files:   1 (100.0%)
+Failed files:      0 (0.0%)
+Duration:          68 ms (0h:0m:0s:68ms)
+
+Success conformance\hurl\33-submissions-locked.hurl (14 request(s) in 82 ms)
+--------------------------------------------------------------------------------
+Executed files:    1
+Executed requests: 14 (155.6/s)
+Succeeded files:   1 (100.0%)
+Failed files:      0 (0.0%)
+Duration:          90 ms (0h:0m:0s:90ms)
+
+Success conformance\hurl\34-submissions-ai-disclosed.hurl (10 request(s) in 91 ms)
+--------------------------------------------------------------------------------
+Executed files:    1
+Executed requests: 10 (97.1/s)
+Succeeded files:   1 (100.0%)
+Failed files:      0 (0.0%)
+Duration:          103 ms (0h:0m:0s:103ms)
+
+Success conformance\hurl\35-submissions-ai-forbidden.hurl (10 request(s) in 56 ms)
+--------------------------------------------------------------------------------
+Executed files:    1
+Executed requests: 10 (144.9/s)
+Succeeded files:   1 (100.0%)
+Failed files:      0 (0.0%)
+Duration:          69 ms (0h:0m:0s:69ms)
+
+Success conformance\hurl\36-submissions-list.hurl (18 request(s) in 86 ms)
+--------------------------------------------------------------------------------
+Executed files:    1
+Executed requests: 18 (187.5/s)
+Succeeded files:   1 (100.0%)
+Failed files:      0 (0.0%)
+Duration:          96 ms (0h:0m:0s:96ms)
+
+Success conformance\hurl\37-ratings-cast-replace.hurl (22 request(s) in 174 ms)
+--------------------------------------------------------------------------------
+Executed files:    1
+Executed requests: 22 (119.6/s)
+Succeeded files:   1 (100.0%)
+Failed files:      0 (0.0%)
+Duration:          184 ms (0h:0m:0s:184ms)
+
+Success conformance\hurl\38-ratings-self.hurl (19 request(s) in 95 ms)
+--------------------------------------------------------------------------------
+Executed files:    1
+Executed requests: 19 (177.6/s)
+Succeeded files:   1 (100.0%)
+Failed files:      0 (0.0%)
+Duration:          107 ms (0h:0m:0s:107ms)
+
+Success conformance\hurl\39-ratings-conflict.hurl (23 request(s) in 114 ms)
+--------------------------------------------------------------------------------
+Executed files:    1
+Executed requests: 23 (185.5/s)
+Succeeded files:   1 (100.0%)
+Failed files:      0 (0.0%)
+Duration:          124 ms (0h:0m:0s:124ms)
+
+Success conformance\hurl\40-ratings-validation.hurl (23 request(s) in 98 ms)
+--------------------------------------------------------------------------------
+Executed files:    1
+Executed requests: 23 (207.2/s)
+Succeeded files:   1 (100.0%)
+Failed files:      0 (0.0%)
+Duration:          111 ms (0h:0m:0s:111ms)
+
+Success conformance\hurl\41-ratings-closed.hurl (25 request(s) in 198 ms)
+--------------------------------------------------------------------------------
+Executed files:    1
+Executed requests: 25 (116.8/s)
+Succeeded files:   1 (100.0%)
+Failed files:      0 (0.0%)
+Duration:          214 ms (0h:0m:0s:214ms)
+
+Success conformance\hurl\42-leaderboard-provisional.hurl (20 request(s) in 115 ms)
+--------------------------------------------------------------------------------
+Executed files:    1
+Executed requests: 20 (155.0/s)
+Succeeded files:   1 (100.0%)
+Failed files:      0 (0.0%)
+Duration:          129 ms (0h:0m:0s:129ms)
+
+Success conformance\hurl\43-results-final.hurl (41 request(s) in 155 ms)
+--------------------------------------------------------------------------------
+Executed files:    1
+Executed requests: 41 (238.4/s)
+Succeeded files:   1 (100.0%)
+Failed files:      0 (0.0%)
+Duration:          172 ms (0h:0m:0s:172ms)
+
+Success conformance\hurl\44-results-tie-break.hurl (27 request(s) in 112 ms)
+--------------------------------------------------------------------------------
+Executed files:    1
+Executed requests: 27 (210.9/s)
+Succeeded files:   1 (100.0%)
+Failed files:      0 (0.0%)
+Duration:          128 ms (0h:0m:0s:128ms)
+
+Success conformance\hurl\45-results-immutable.hurl (28 request(s) in 193 ms)
+--------------------------------------------------------------------------------
+Executed files:    1
+Executed requests: 28 (132.7/s)
+Succeeded files:   1 (100.0%)
+Failed files:      0 (0.0%)
+Duration:          211 ms (0h:0m:0s:211ms)
+
+Success conformance\hurl\46-events-published.hurl (22 request(s) in 162 ms)
+--------------------------------------------------------------------------------
+Executed files:    1
+Executed requests: 22 (120.9/s)
+Succeeded files:   1 (100.0%)
+Failed files:      0 (0.0%)
+Duration:          182 ms (0h:0m:0s:182ms)
+
+Success change-scenarios\CS1\cs1-01-ai-usage-criterion.hurl (6 request(s) in 54 ms)
+--------------------------------------------------------------------------------
+Executed files:    1
+Executed requests: 6 (90.9/s)
+Succeeded files:   1 (100.0%)
+Failed files:      0 (0.0%)
+Duration:          66 ms (0h:0m:0s:66ms)
+
+Success change-scenarios\CS1\cs1-02-ai-usage-ratings.hurl (19 request(s) in 95 ms)
+--------------------------------------------------------------------------------
+Executed files:    1
+Executed requests: 19 (177.6/s)
+Succeeded files:   1 (100.0%)
+Failed files:      0 (0.0%)
+Duration:          107 ms (0h:0m:0s:107ms)
+
+Success change-scenarios\CS1\cs1-03-ai-usage-results.hurl (19 request(s) in 70 ms)
+--------------------------------------------------------------------------------
+Executed files:    1
+Executed requests: 19 (228.9/s)
+Succeeded files:   1 (100.0%)
+Failed files:      0 (0.0%)
+Duration:          83 ms (0h:0m:0s:83ms)
+
+Success change-scenarios\CS2\cs2-01-judge-types.hurl (16 request(s) in 107 ms)
+--------------------------------------------------------------------------------
+Executed files:    1
+Executed requests: 16 (129.0/s)
+Succeeded files:   1 (100.0%)
+Failed files:      0 (0.0%)
+Duration:          124 ms (0h:0m:0s:124ms)
+
+Success change-scenarios\CS2\cs2-02-judge-type-results.hurl (21 request(s) in 119 ms)
+--------------------------------------------------------------------------------
+Executed files:    1
+Executed requests: 21 (160.3/s)
+Succeeded files:   1 (100.0%)
+Failed files:      0 (0.0%)
+Duration:          131 ms (0h:0m:0s:131ms)
+
+Success change-scenarios\CS3\cs3-01-webhook-subscribe.hurl (9 request(s) in 44 ms)
+--------------------------------------------------------------------------------
+Executed files:    1
+Executed requests: 9 (155.2/s)
+Succeeded files:   1 (100.0%)
+Failed files:      0 (0.0%)
+Duration:          58 ms (0h:0m:0s:58ms)
+
+Success change-scenarios\CS3\cs3-02-webhook-delivery.hurl (9 request(s) in 44 ms)
+--------------------------------------------------------------------------------
+Executed files:    1
+Executed requests: 9 (169.8/s)
+Succeeded files:   1 (100.0%)
+Failed files:      0 (0.0%)
+Duration:          53 ms (0h:0m:0s:53ms)
+
+Success change-scenarios\CS4\cs4-01-extend-deadline.hurl (11 request(s) in 63 ms)
+--------------------------------------------------------------------------------
+Executed files:    1
+Executed requests: 11 (148.6/s)
+Succeeded files:   1 (100.0%)
+Failed files:      0 (0.0%)
+Duration:          74 ms (0h:0m:0s:74ms)
+
+Success change-scenarios\CS4\cs4-02-extend-across-dst.hurl (5 request(s) in 45 ms)
+--------------------------------------------------------------------------------
+Executed files:    1
+Executed requests: 5 (89.3/s)
+Succeeded files:   1 (100.0%)
+Failed files:      0 (0.0%)
+Duration:          56 ms (0h:0m:0s:56ms)
+
+Success change-scenarios\CS4\cs4-03-extension-not-allowed.hurl (11 request(s) in 109 ms)
+--------------------------------------------------------------------------------
+Executed files:    1
+Executed requests: 11 (88.0/s)
+Succeeded files:   1 (100.0%)
+Failed files:      0 (0.0%)
+Duration:          125 ms (0h:0m:0s:125ms)
+
+Success change-scenarios\CS5\cs5-01-delete-participant.hurl (11 request(s) in 54 ms)
+--------------------------------------------------------------------------------
+Executed files:    1
+Executed requests: 11 (164.2/s)
+Succeeded files:   1 (100.0%)
+Failed files:      0 (0.0%)
+Duration:          67 ms (0h:0m:0s:67ms)
+
+Success change-scenarios\CS5\cs5-02-delete-keeps-ratings.hurl (23 request(s) in 125 ms)
+--------------------------------------------------------------------------------
+Executed files:    1
+Executed requests: 23 (165.5/s)
+Succeeded files:   1 (100.0%)
+Failed files:      0 (0.0%)
+Duration:          139 ms (0h:0m:0s:139ms)
+
+Success change-scenarios\CS5\cs5-03-delete-after-results.hurl (26 request(s) in 80 ms)
+--------------------------------------------------------------------------------
+Executed files:    1
+Executed requests: 26 (288.9/s)
+Succeeded files:   1 (100.0%)
+Failed files:      0 (0.0%)
+Duration:          90 ms (0h:0m:0s:90ms)
+
+event conformance: 473 CloudEvents checked in 59 files, 0 invalid, 14/14 types observed, 1 webhook signatures verified
+Success conformance\hurl\prod-mode\01-test-endpoints-hidden.hurl (7 request(s) in 5 ms)
+--------------------------------------------------------------------------------
+Executed files:    1
+Executed requests: 7 (700.0/s)
+Succeeded files:   1 (100.0%)
+Failed files:      0 (0.0%)
+Duration:          10 ms (0h:0m:0s:10ms)
+
+conformance OK (59 scenarios + prod-mode)
+==> conformance-hexagonal
+running 59 Hurl files against http://127.0.0.1:21300
+Success conformance\hurl\01-operations-health.hurl (4 request(s) in 40 ms)
+--------------------------------------------------------------------------------
+Executed files:    1
+Executed requests: 4 (100.0/s)
+Succeeded files:   1 (100.0%)
+Failed files:      0 (0.0%)
+Duration:          40 ms (0h:0m:0s:40ms)
+
+Success conformance\hurl\02-operations-meta-metrics.hurl (3 request(s) in 55 ms)
+--------------------------------------------------------------------------------
+Executed files:    1
+Executed requests: 3 (53.6/s)
+Succeeded files:   1 (100.0%)
+Failed files:      0 (0.0%)
+Duration:          56 ms (0h:0m:0s:56ms)
+
+Success conformance\hurl\03-test-mode-clock.hurl (7 request(s) in 67 ms)
+--------------------------------------------------------------------------------
+Executed files:    1
+Executed requests: 7 (102.9/s)
+Succeeded files:   1 (100.0%)
+Failed files:      0 (0.0%)
+Duration:          68 ms (0h:0m:0s:68ms)
+
+Success conformance\hurl\04-auth-demo-token-jwks.hurl (5 request(s) in 57 ms)
+--------------------------------------------------------------------------------
+Executed files:    1
+Executed requests: 5 (86.2/s)
+Succeeded files:   1 (100.0%)
+Failed files:      0 (0.0%)
+Duration:          58 ms (0h:0m:0s:58ms)
+
+Success conformance\hurl\05-auth-handle-taken.hurl (4 request(s) in 36 ms)
+--------------------------------------------------------------------------------
+Executed files:    1
+Executed requests: 4 (111.1/s)
+Succeeded files:   1 (100.0%)
+Failed files:      0 (0.0%)
+Duration:          36 ms (0h:0m:0s:36ms)
+
+Success conformance\hurl\06-auth-missing-token.hurl (3 request(s) in 38 ms)
+--------------------------------------------------------------------------------
+Executed files:    1
+Executed requests: 3 (76.9/s)
+Succeeded files:   1 (100.0%)
+Failed files:      0 (0.0%)
+Duration:          39 ms (0h:0m:0s:39ms)
+
+Success conformance\hurl\07-auth-invalid-token.hurl (7 request(s) in 73 ms)
+--------------------------------------------------------------------------------
+Executed files:    1
+Executed requests: 7 (94.6/s)
+Succeeded files:   1 (100.0%)
+Failed files:      0 (0.0%)
+Duration:          74 ms (0h:0m:0s:74ms)
+
+Success conformance\hurl\08-auth-wrong-role.hurl (3 request(s) in 87 ms)
+--------------------------------------------------------------------------------
+Executed files:    1
+Executed requests: 3 (34.1/s)
+Succeeded files:   1 (100.0%)
+Failed files:      0 (0.0%)
+Duration:          88 ms (0h:0m:0s:88ms)
+
+Success conformance\hurl\09-jams-create.hurl (4 request(s) in 43 ms)
+--------------------------------------------------------------------------------
+Executed files:    1
+Executed requests: 4 (90.9/s)
+Succeeded files:   1 (100.0%)
+Failed files:      0 (0.0%)
+Duration:          44 ms (0h:0m:0s:44ms)
+
+Success conformance\hurl\10-jams-validation.hurl (9 request(s) in 39 ms)
+--------------------------------------------------------------------------------
+Executed files:    1
+Executed requests: 9 (225.0/s)
+Succeeded files:   1 (100.0%)
+Failed files:      0 (0.0%)
+Duration:          40 ms (0h:0m:0s:40ms)
+
+Success conformance\hurl\11-jams-slug-taken.hurl (5 request(s) in 37 ms)
+--------------------------------------------------------------------------------
+Executed files:    1
+Executed requests: 5 (131.6/s)
+Succeeded files:   1 (100.0%)
+Failed files:      0 (0.0%)
+Duration:          38 ms (0h:0m:0s:38ms)
+
+Success conformance\hurl\12-jams-list-cursor.hurl (10 request(s) in 96 ms)
+--------------------------------------------------------------------------------
+Executed files:    1
+Executed requests: 10 (103.1/s)
+Succeeded files:   1 (100.0%)
+Failed files:      0 (0.0%)
+Duration:          97 ms (0h:0m:0s:97ms)
+
+Success conformance\hurl\13-jams-invalid-cursor.hurl (4 request(s) in 45 ms)
+--------------------------------------------------------------------------------
+Executed files:    1
+Executed requests: 4 (87.0/s)
+Succeeded files:   1 (100.0%)
+Failed files:      0 (0.0%)
+Duration:          46 ms (0h:0m:0s:46ms)
+
+Success conformance\hurl\14-jams-theme-hidden.hurl (10 request(s) in 52 ms)
+--------------------------------------------------------------------------------
+Executed files:    1
+Executed requests: 10 (185.2/s)
+Succeeded files:   1 (100.0%)
+Failed files:      0 (0.0%)
+Duration:          54 ms (0h:0m:0s:54ms)
+
+Success conformance\hurl\15-jams-phase-order.hurl (8 request(s) in 43 ms)
+--------------------------------------------------------------------------------
+Executed files:    1
+Executed requests: 8 (181.8/s)
+Succeeded files:   1 (100.0%)
+Failed files:      0 (0.0%)
+Duration:          44 ms (0h:0m:0s:44ms)
+
+Success conformance\hurl\16-jams-phase-owner-only.hurl (8 request(s) in 64 ms)
+--------------------------------------------------------------------------------
+Executed files:    1
+Executed requests: 8 (125.0/s)
+Succeeded files:   1 (100.0%)
+Failed files:      0 (0.0%)
+Duration:          64 ms (0h:0m:0s:64ms)
+
+Success conformance\hurl\17-jams-scheduled-transitions.hurl (20 request(s) in 61 ms)
+--------------------------------------------------------------------------------
+Executed files:    1
+Executed requests: 20 (322.6/s)
+Succeeded files:   1 (100.0%)
+Failed files:      0 (0.0%)
+Duration:          62 ms (0h:0m:0s:62ms)
+
+Success conformance\hurl\18-not-found.hurl (6 request(s) in 58 ms)
+--------------------------------------------------------------------------------
+Executed files:    1
+Executed requests: 6 (101.7/s)
+Succeeded files:   1 (100.0%)
+Failed files:      0 (0.0%)
+Duration:          59 ms (0h:0m:0s:59ms)
+
+Success conformance\hurl\19-idempotency-replay.hurl (7 request(s) in 47 ms)
+--------------------------------------------------------------------------------
+Executed files:    1
+Executed requests: 7 (145.8/s)
+Succeeded files:   1 (100.0%)
+Failed files:      0 (0.0%)
+Duration:          48 ms (0h:0m:0s:48ms)
+
+Success conformance\hurl\20-idempotency-mismatch.hurl (7 request(s) in 45 ms)
+--------------------------------------------------------------------------------
+Executed files:    1
+Executed requests: 7 (152.2/s)
+Succeeded files:   1 (100.0%)
+Failed files:      0 (0.0%)
+Duration:          46 ms (0h:0m:0s:46ms)
+
+Success conformance\hurl\21-teams-create.hurl (8 request(s) in 83 ms)
+--------------------------------------------------------------------------------
+Executed files:    1
+Executed requests: 8 (95.2/s)
+Succeeded files:   1 (100.0%)
+Failed files:      0 (0.0%)
+Duration:          84 ms (0h:0m:0s:84ms)
+
+Success conformance\hurl\22-teams-name-taken.hurl (8 request(s) in 89 ms)
+--------------------------------------------------------------------------------
+Executed files:    1
+Executed requests: 8 (88.9/s)
+Succeeded files:   1 (100.0%)
+Failed files:      0 (0.0%)
+Duration:          90 ms (0h:0m:0s:90ms)
+
+Success conformance\hurl\23-teams-join.hurl (13 request(s) in 105 ms)
+--------------------------------------------------------------------------------
+Executed files:    1
+Executed requests: 13 (122.6/s)
+Succeeded files:   1 (100.0%)
+Failed files:      0 (0.0%)
+Duration:          106 ms (0h:0m:0s:106ms)
+
+Success conformance\hurl\24-teams-one-per-jam.hurl (13 request(s) in 108 ms)
+--------------------------------------------------------------------------------
+Executed files:    1
+Executed requests: 13 (119.3/s)
+Succeeded files:   1 (100.0%)
+Failed files:      0 (0.0%)
+Duration:          109 ms (0h:0m:0s:109ms)
+
+Success conformance\hurl\25-teams-full.hurl (11 request(s) in 101 ms)
+--------------------------------------------------------------------------------
+Executed files:    1
+Executed requests: 11 (107.8/s)
+Succeeded files:   1 (100.0%)
+Failed files:      0 (0.0%)
+Duration:          102 ms (0h:0m:0s:102ms)
+
+Success conformance\hurl\26-teams-closed-phases.hurl (12 request(s) in 63 ms)
+--------------------------------------------------------------------------------
+Executed files:    1
+Executed requests: 12 (187.5/s)
+Succeeded files:   1 (100.0%)
+Failed files:      0 (0.0%)
+Duration:          64 ms (0h:0m:0s:64ms)
+
+Success conformance\hurl\27-teams-leave.hurl (22 request(s) in 134 ms)
+--------------------------------------------------------------------------------
+Executed files:    1
+Executed requests: 22 (161.8/s)
+Succeeded files:   1 (100.0%)
+Failed files:      0 (0.0%)
+Duration:          136 ms (0h:0m:0s:136ms)
+
+Success conformance\hurl\28-teams-participants-only.hurl (10 request(s) in 116 ms)
+--------------------------------------------------------------------------------
+Executed files:    1
+Executed requests: 10 (85.5/s)
+Succeeded files:   1 (100.0%)
+Failed files:      0 (0.0%)
+Duration:          117 ms (0h:0m:0s:117ms)
+
+Success conformance\hurl\29-submissions-create-revise.hurl (12 request(s) in 90 ms)
+--------------------------------------------------------------------------------
+Executed files:    1
+Executed requests: 12 (131.9/s)
+Succeeded files:   1 (100.0%)
+Failed files:      0 (0.0%)
+Duration:          91 ms (0h:0m:0s:91ms)
+
+Success conformance\hurl\30-submissions-not-member.hurl (11 request(s) in 90 ms)
+--------------------------------------------------------------------------------
+Executed files:    1
+Executed requests: 11 (120.9/s)
+Succeeded files:   1 (100.0%)
+Failed files:      0 (0.0%)
+Duration:          91 ms (0h:0m:0s:91ms)
+
+Success conformance\hurl\31-submissions-not-open.hurl (8 request(s) in 44 ms)
+--------------------------------------------------------------------------------
+Executed files:    1
+Executed requests: 8 (177.8/s)
+Succeeded files:   1 (100.0%)
+Failed files:      0 (0.0%)
+Duration:          45 ms (0h:0m:0s:45ms)
+
+Success conformance\hurl\32-submissions-late-grace.hurl (15 request(s) in 90 ms)
+--------------------------------------------------------------------------------
+Executed files:    1
+Executed requests: 15 (164.8/s)
+Succeeded files:   1 (100.0%)
+Failed files:      0 (0.0%)
+Duration:          91 ms (0h:0m:0s:91ms)
+
+Success conformance\hurl\33-submissions-locked.hurl (14 request(s) in 71 ms)
+--------------------------------------------------------------------------------
+Executed files:    1
+Executed requests: 14 (194.4/s)
+Succeeded files:   1 (100.0%)
+Failed files:      0 (0.0%)
+Duration:          72 ms (0h:0m:0s:72ms)
+
+Success conformance\hurl\34-submissions-ai-disclosed.hurl (10 request(s) in 147 ms)
+--------------------------------------------------------------------------------
+Executed files:    1
+Executed requests: 10 (67.6/s)
+Succeeded files:   1 (100.0%)
+Failed files:      0 (0.0%)
+Duration:          148 ms (0h:0m:0s:148ms)
+
+Success conformance\hurl\35-submissions-ai-forbidden.hurl (10 request(s) in 92 ms)
+--------------------------------------------------------------------------------
+Executed files:    1
+Executed requests: 10 (106.4/s)
+Succeeded files:   1 (100.0%)
+Failed files:      0 (0.0%)
+Duration:          94 ms (0h:0m:0s:94ms)
+
+Success conformance\hurl\36-submissions-list.hurl (18 request(s) in 184 ms)
+--------------------------------------------------------------------------------
+Executed files:    1
+Executed requests: 18 (97.3/s)
+Succeeded files:   1 (100.0%)
+Failed files:      0 (0.0%)
+Duration:          185 ms (0h:0m:0s:185ms)
+
+Success conformance\hurl\37-ratings-cast-replace.hurl (22 request(s) in 223 ms)
+--------------------------------------------------------------------------------
+Executed files:    1
+Executed requests: 22 (97.8/s)
+Succeeded files:   1 (100.0%)
+Failed files:      0 (0.0%)
+Duration:          225 ms (0h:0m:0s:225ms)
+
+Success conformance\hurl\38-ratings-self.hurl (19 request(s) in 137 ms)
+--------------------------------------------------------------------------------
+Executed files:    1
+Executed requests: 19 (136.7/s)
+Succeeded files:   1 (100.0%)
+Failed files:      0 (0.0%)
+Duration:          139 ms (0h:0m:0s:139ms)
+
+Success conformance\hurl\39-ratings-conflict.hurl (23 request(s) in 106 ms)
+--------------------------------------------------------------------------------
+Executed files:    1
+Executed requests: 23 (213.0/s)
+Succeeded files:   1 (100.0%)
+Failed files:      0 (0.0%)
+Duration:          108 ms (0h:0m:0s:108ms)
+
+Success conformance\hurl\40-ratings-validation.hurl (23 request(s) in 79 ms)
+--------------------------------------------------------------------------------
+Executed files:    1
+Executed requests: 23 (284.0/s)
+Succeeded files:   1 (100.0%)
+Failed files:      0 (0.0%)
+Duration:          81 ms (0h:0m:0s:81ms)
+
+Success conformance\hurl\41-ratings-closed.hurl (25 request(s) in 152 ms)
+--------------------------------------------------------------------------------
+Executed files:    1
+Executed requests: 25 (162.3/s)
+Succeeded files:   1 (100.0%)
+Failed files:      0 (0.0%)
+Duration:          154 ms (0h:0m:0s:154ms)
+
+Success conformance\hurl\42-leaderboard-provisional.hurl (20 request(s) in 86 ms)
+--------------------------------------------------------------------------------
+Executed files:    1
+Executed requests: 20 (227.3/s)
+Succeeded files:   1 (100.0%)
+Failed files:      0 (0.0%)
+Duration:          88 ms (0h:0m:0s:88ms)
+
+Success conformance\hurl\43-results-final.hurl (41 request(s) in 191 ms)
+--------------------------------------------------------------------------------
+Executed files:    1
+Executed requests: 41 (211.3/s)
+Succeeded files:   1 (100.0%)
+Failed files:      0 (0.0%)
+Duration:          194 ms (0h:0m:0s:194ms)
+
+Success conformance\hurl\44-results-tie-break.hurl (27 request(s) in 156 ms)
+--------------------------------------------------------------------------------
+Executed files:    1
+Executed requests: 27 (170.9/s)
+Succeeded files:   1 (100.0%)
+Failed files:      0 (0.0%)
+Duration:          158 ms (0h:0m:0s:158ms)
+
+Success conformance\hurl\45-results-immutable.hurl (28 request(s) in 117 ms)
+--------------------------------------------------------------------------------
+Executed files:    1
+Executed requests: 28 (235.3/s)
+Succeeded files:   1 (100.0%)
+Failed files:      0 (0.0%)
+Duration:          119 ms (0h:0m:0s:119ms)
+
+Success conformance\hurl\46-events-published.hurl (22 request(s) in 120 ms)
+--------------------------------------------------------------------------------
+Executed files:    1
+Executed requests: 22 (180.3/s)
+Succeeded files:   1 (100.0%)
+Failed files:      0 (0.0%)
+Duration:          122 ms (0h:0m:0s:122ms)
+
+Success change-scenarios\CS1\cs1-01-ai-usage-criterion.hurl (6 request(s) in 66 ms)
+--------------------------------------------------------------------------------
+Executed files:    1
+Executed requests: 6 (89.6/s)
+Succeeded files:   1 (100.0%)
+Failed files:      0 (0.0%)
+Duration:          67 ms (0h:0m:0s:67ms)
+
+Success change-scenarios\CS1\cs1-02-ai-usage-ratings.hurl (19 request(s) in 120 ms)
+--------------------------------------------------------------------------------
+Executed files:    1
+Executed requests: 19 (146.2/s)
+Succeeded files:   1 (100.0%)
+Failed files:      0 (0.0%)
+Duration:          130 ms (0h:0m:0s:130ms)
+
+Success change-scenarios\CS1\cs1-03-ai-usage-results.hurl (19 request(s) in 129 ms)
+--------------------------------------------------------------------------------
+Executed files:    1
+Executed requests: 19 (146.2/s)
+Succeeded files:   1 (100.0%)
+Failed files:      0 (0.0%)
+Duration:          130 ms (0h:0m:0s:130ms)
+
+Success change-scenarios\CS2\cs2-01-judge-types.hurl (16 request(s) in 97 ms)
+--------------------------------------------------------------------------------
+Executed files:    1
+Executed requests: 16 (163.3/s)
+Succeeded files:   1 (100.0%)
+Failed files:      0 (0.0%)
+Duration:          98 ms (0h:0m:0s:98ms)
+
+Success change-scenarios\CS2\cs2-02-judge-type-results.hurl (21 request(s) in 106 ms)
+--------------------------------------------------------------------------------
+Executed files:    1
+Executed requests: 21 (194.4/s)
+Succeeded files:   1 (100.0%)
+Failed files:      0 (0.0%)
+Duration:          108 ms (0h:0m:0s:108ms)
+
+Success change-scenarios\CS3\cs3-01-webhook-subscribe.hurl (9 request(s) in 77 ms)
+--------------------------------------------------------------------------------
+Executed files:    1
+Executed requests: 9 (115.4/s)
+Succeeded files:   1 (100.0%)
+Failed files:      0 (0.0%)
+Duration:          78 ms (0h:0m:0s:78ms)
+
+Success change-scenarios\CS3\cs3-02-webhook-delivery.hurl (9 request(s) in 78 ms)
+--------------------------------------------------------------------------------
+Executed files:    1
+Executed requests: 9 (113.9/s)
+Succeeded files:   1 (100.0%)
+Failed files:      0 (0.0%)
+Duration:          79 ms (0h:0m:0s:79ms)
+
+Success change-scenarios\CS4\cs4-01-extend-deadline.hurl (11 request(s) in 60 ms)
+--------------------------------------------------------------------------------
+Executed files:    1
+Executed requests: 11 (180.3/s)
+Succeeded files:   1 (100.0%)
+Failed files:      0 (0.0%)
+Duration:          61 ms (0h:0m:0s:61ms)
+
+Success change-scenarios\CS4\cs4-02-extend-across-dst.hurl (5 request(s) in 48 ms)
+--------------------------------------------------------------------------------
+Executed files:    1
+Executed requests: 5 (102.0/s)
+Succeeded files:   1 (100.0%)
+Failed files:      0 (0.0%)
+Duration:          49 ms (0h:0m:0s:49ms)
+
+Success change-scenarios\CS4\cs4-03-extension-not-allowed.hurl (11 request(s) in 63 ms)
+--------------------------------------------------------------------------------
+Executed files:    1
+Executed requests: 11 (171.9/s)
+Succeeded files:   1 (100.0%)
+Failed files:      0 (0.0%)
+Duration:          64 ms (0h:0m:0s:64ms)
+
+Success change-scenarios\CS5\cs5-01-delete-participant.hurl (11 request(s) in 49 ms)
+--------------------------------------------------------------------------------
+Executed files:    1
+Executed requests: 11 (220.0/s)
+Succeeded files:   1 (100.0%)
+Failed files:      0 (0.0%)
+Duration:          50 ms (0h:0m:0s:50ms)
+
+Success change-scenarios\CS5\cs5-02-delete-keeps-ratings.hurl (23 request(s) in 172 ms)
+--------------------------------------------------------------------------------
+Executed files:    1
+Executed requests: 23 (132.2/s)
+Succeeded files:   1 (100.0%)
+Failed files:      0 (0.0%)
+Duration:          174 ms (0h:0m:0s:174ms)
+
+Success change-scenarios\CS5\cs5-03-delete-after-results.hurl (26 request(s) in 116 ms)
+--------------------------------------------------------------------------------
+Executed files:    1
+Executed requests: 26 (220.3/s)
+Succeeded files:   1 (100.0%)
+Failed files:      0 (0.0%)
+Duration:          118 ms (0h:0m:0s:118ms)
+
+event conformance: 473 CloudEvents checked in 59 files, 0 invalid, 14/14 types observed, 1 webhook signatures verified
+Success conformance\hurl\prod-mode\01-test-endpoints-hidden.hurl (7 request(s) in 7 ms)
+--------------------------------------------------------------------------------
+Executed files:    1
+Executed requests: 7 (1000.0/s)
+Succeeded files:   1 (100.0%)
+Failed files:      0 (0.0%)
+Duration:          7 ms (0h:0m:0s:7ms)
+
+conformance OK (59 scenarios + prod-mode)
+==> merge-reports
+merged 169 test suites into reports/junit-all.xml
+==> secrets
+11:03AM INF 34 commits scanned.
+11:03AM INF scanned ~2219269 bytes (2.22 MB) in 586ms
+11:03AM INF no leaks found
+==> audit
+No known vulnerabilities found
+==> osv
+Starting filesystem walk for root: C:\
+Scanned <repo>\pnpm-lock.yaml file and found 455 packages
+End status: 0 dirs visited, 1 inodes visited, 1 Extract calls, 25.6749ms elapsed, 25.6748ms wall time
+
+No issues found
+==> sast
+devlog/ci.jsonl += ci success (1.8 min)
+make ci: OK

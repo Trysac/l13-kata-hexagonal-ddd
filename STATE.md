@@ -1,7 +1,7 @@
 # Kata hexagonal + DDD — state
 
-Last update: 2026-11-21 (three reviews done; findings being resolved on fix/review-findings)
-Phase: F6 — Review findings resolved; v1.0.0 release next, then publication and the Docker phase wait on Miguel
+Last update: 2026-11-21 (v1.0.0 released; §9 checked)
+Phase: F6 — Released v1.0.0; publication and the Docker phase wait on Miguel
 
 ## Waiting on Miguel
 - Git history: earlier commits carry an institutional author address; rewrite at the end of the programme (handoff item 0).
@@ -15,10 +15,10 @@ Phase: F6 — Review findings resolved; v1.0.0 release next, then publication an
 - none
 
 ## Next step
-- Resolve the review findings (docs/reviews/2026-11-21-resolution.md), then the v1.0.0 release and the §9 check (odd/tasks/l13.md T11).
+- None in this line: the remaining items wait on Miguel (above). Per Miguel (2026-11-21), the line stops after L13.
 
 ## Blocks
 | Block | Content | Status | Verify |
 |---|---|---|---|
-| K1 | Layered control, hexagonal core, GraphQL, CS1-CS5, demo, metrics | in-progress | `make ci` |
+| K1 | Layered control, hexagonal core, GraphQL, CS1-CS5, demo, metrics | done (v1.0.0) | `make ci` |
 | DK | Docker phase (PostgreSQL, Testcontainers, Mailpit, full load) | needs-miguel (authorize Docker; RAM estimated: 1 GB) | `make docker-phase` |

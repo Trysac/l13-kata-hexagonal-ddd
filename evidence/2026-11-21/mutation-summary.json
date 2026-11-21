@@ -1,0 +1,46 @@
+{
+  "source": "reports/mutation/mutation.json (make mutation)",
+  "byFile": {
+    "packages/domain/src/jams/phase.ts": {
+      "NoCoverage": 1,
+      "Killed": 17,
+      "Survived": 2
+    },
+    "packages/domain/src/identity/user.ts": {
+      "Killed": 76,
+      "Survived": 6,
+      "RuntimeError": 2
+    },
+    "packages/domain/src/jams/jam.ts": {
+      "Survived": 20,
+      "Killed": 290,
+      "Timeout": 10
+    },
+    "packages/domain/src/judging/ballot.ts": {
+      "Killed": 66,
+      "Survived": 6
+    },
+    "packages/domain/src/notifications/webhook-subscription.ts": {
+      "Killed": 50,
+      "Survived": 5
+    },
+    "packages/domain/src/results/result-sheet.ts": {
+      "Killed": 17
+    },
+    "packages/domain/src/results/scoring.ts": {
+      "Killed": 99,
+      "Survived": 7
+    },
+    "packages/domain/src/shared/domain.ts": {
+      "Killed": 20
+    },
+    "packages/domain/src/submissions/submission.ts": {
+      "Killed": 37,
+      "Survived": 1
+    },
+    "packages/domain/src/teams/team.ts": {
+      "Killed": 102,
+      "Survived": 7
+    }
+  }
+}

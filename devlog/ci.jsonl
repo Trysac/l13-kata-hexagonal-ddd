@@ -35,3 +35,4 @@
 {"schema":"devlog.v1","type":"ci","at":"2026-11-21T01:44:59-05:00","branch":"feat/demo-and-docs","sha":"bb7fb47","target":"ci","conclusion":"success","minutes":2.32,"failed_step":null,"tests_total":273,"tests_failed":0}
 {"schema":"devlog.v1","type":"ci","at":"2026-11-21T01:46:48-05:00","branch":"main","sha":"00e684a","target":"ci","conclusion":"success","minutes":1.8,"failed_step":null,"tests_total":273,"tests_failed":0}
 {"schema":"devlog.v1","type":"ci","at":"2026-11-21T03:26:46-05:00","branch":"fix/review-findings","sha":"73c0465","target":"ci","conclusion":"failure","minutes":3.51,"failed_step":"osv","tests_total":425,"tests_failed":0}
+{"schema":"devlog.v1","type":"ci","at":"2026-11-21T11:04:20-05:00","branch":"fix/review-findings","sha":"a24fc93","target":"ci","conclusion":"success","minutes":1.8,"failed_step":null,"tests_total":425,"tests_failed":0}

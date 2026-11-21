@@ -2,4 +2,4 @@ schema: mirador.v1
 code: "L13"
 name: Kata hexagonal + DDD
 phase: F6
-phase_goal: "Review findings resolved; v1.0.0 release next, then publication and Docker phase wait on Miguel"
+phase_goal: "Released v1.0.0; publication and Docker phase wait on Miguel"
