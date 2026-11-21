@@ -3,6 +3,7 @@
 // with an optimistic version check (409 concurrent-modification).
 import { randomBytes } from "node:crypto";
 import type { Kysely, Transaction } from "kysely";
+import { jsonArrayFrom } from "kysely/helpers/postgres";
 import type { User } from "#domain/identity/user.ts";
 import { Jam, type AiPolicy } from "#domain/jams/jam.ts";
 import type { Phase } from "#domain/jams/phase.ts";
@@ -127,16 +128,23 @@ export class SqlStore implements UnitOfWork, EventLog {
       agg.version += 1;
     };
 
-    const loadJam = async (where: "slug" | "id", value: string): Promise<Jam | null> => {
-      const j = await tx.selectFrom("jams").selectAll().where(where, "=", value).executeTakeFirst();
-      if (!j) return null;
-      const criteria = await tx
-        .selectFrom("jam_criteria")
-        .select(["key", "name", "weight"])
-        .where("jam_id", "=", j.id)
-        .orderBy("position")
-        .execute();
-      return Jam.rehydrate({
+    // one query per aggregate: the criteria come as a JSON array (GraphQL N+1 budget, ADR-0005)
+    const jamQuery = () =>
+      tx
+        .selectFrom("jams")
+        .selectAll("jams")
+        .select((eb) =>
+          jsonArrayFrom(
+            eb
+              .selectFrom("jam_criteria")
+              .select(["jam_criteria.key", "jam_criteria.name", "jam_criteria.weight"])
+              .whereRef("jam_criteria.jam_id", "=", "jams.id")
+              .orderBy("jam_criteria.position"),
+          ).as("criteria"),
+        );
+    type JamRow = Awaited<ReturnType<ReturnType<typeof jamQuery>["executeTakeFirstOrThrow"]>>;
+    const jamFrom = (j: JamRow): Jam =>
+      Jam.rehydrate({
         id: j.id,
         slug: j.slug,
         title: j.title,
@@ -149,7 +157,7 @@ export class SqlStore implements UnitOfWork, EventLog {
         graceMinutes: j.grace_minutes,
         minRatings: j.min_ratings,
         judgeWeight: j.judge_weight,
-        criteria,
+        criteria: j.criteria,
         schedule: {
           startsAt: inst(j.starts_at),
           submissionDeadline: inst(j.submission_deadline),
@@ -159,10 +167,14 @@ export class SqlStore implements UnitOfWork, EventLog {
         createdAt: inst(j.created_at),
         version: j.version,
       });
+    const loadJam = async (where: "slug" | "id", value: string): Promise<Jam | null> => {
+      const j = await jamQuery().where(`jams.${where}`, "=", value).executeTakeFirst();
+      return j ? jamFrom(j) : null;
     };
 
-    const loadTeam = async (id: string): Promise<Team | null> => {
-      const t = await tx
+    const loadTeams = async (ids: readonly string[]): Promise<Team[]> => {
+      if (ids.length === 0) return [];
+      const rows = await tx
         .selectFrom("teams")
         .innerJoin("jams", "jams.id", "teams.jam_id")
         .select([
@@ -174,29 +186,34 @@ export class SqlStore implements UnitOfWork, EventLog {
           "teams.created_at",
           "teams.version",
         ])
-        .where("teams.id", "=", id)
-        .executeTakeFirst();
-      if (!t) return null;
-      const ms = await tx
-        .selectFrom("memberships")
-        .select(["participant_id", "joined_at", "active"])
-        .where("team_id", "=", id)
-        .orderBy("seq")
+        .select((eb) =>
+          jsonArrayFrom(
+            eb
+              .selectFrom("memberships")
+              .select(["memberships.participant_id", "memberships.joined_at", "memberships.active"])
+              .whereRef("memberships.team_id", "=", "teams.id")
+              .orderBy("memberships.seq"),
+          ).as("ms"),
+        )
+        .where("teams.id", "in", [...ids])
         .execute();
-      return Team.rehydrate({
-        id: t.id,
-        jamId: t.jam_id,
-        jamSlug: t.slug,
-        name: t.name,
-        captainId: t.captain_id,
-        members: ms
-          .filter((m) => m.active)
-          .map((m) => ({ participantId: m.participant_id, joinedAt: inst(m.joined_at) })),
-        everMembers: new Set(ms.map((m) => m.participant_id)),
-        createdAt: inst(t.created_at),
-        version: t.version,
-      });
+      return rows.map((t) =>
+        Team.rehydrate({
+          id: t.id,
+          jamId: t.jam_id,
+          jamSlug: t.slug,
+          name: t.name,
+          captainId: t.captain_id,
+          members: t.ms
+            .filter((m) => m.active)
+            .map((m) => ({ participantId: m.participant_id, joinedAt: inst(m.joined_at) })),
+          everMembers: new Set(t.ms.map((m) => m.participant_id)),
+          createdAt: inst(t.created_at),
+          version: t.version,
+        }),
+      );
     };
+    const loadTeam = async (id: string): Promise<Team | null> => (await loadTeams([id]))[0] ?? null;
 
     const subColumns = [
       "submissions.id",
@@ -282,6 +299,14 @@ export class SqlStore implements UnitOfWork, EventLog {
             .select(["id", "handle", "role"])
             .where("id", "=", id)
             .executeTakeFirst()) ?? null,
+        byIds: async (ids) =>
+          ids.length === 0
+            ? []
+            : await tx
+                .selectFrom("users")
+                .select(["id", "handle", "role"])
+                .where("id", "in", [...ids])
+                .execute(),
         byHandle: async (h) =>
           (await tx
             .selectFrom("users")
@@ -302,16 +327,17 @@ export class SqlStore implements UnitOfWork, EventLog {
           return jam;
         },
         page: async (afterKey, limit) => {
-          let q = tx
-            .selectFrom("jams")
-            .select(["id", "seq"])
-            .orderBy("seq", "desc")
+          let q = jamQuery()
+            .orderBy("jams.seq", "desc")
             .limit(limit + 1);
-          if (afterKey) q = q.where("seq", "<", afterKey);
+          if (afterKey) q = q.where("jams.seq", "<", afterKey);
           const rows = await q.execute();
-          const items = [];
-          for (const r of rows.slice(0, limit)) items.push((await loadJam("id", r.id))!);
-          return { items, lastKey: rows.length > limit ? String(rows[limit - 1]!.seq) : null };
+          const page = rows.slice(0, limit);
+          return {
+            items: page.map(jamFrom),
+            lastKey: rows.length > limit ? String(page[limit - 1]!.seq) : null,
+            keys: page.map((r) => String(r.seq)),
+          };
         },
         save: async (jam) => {
           const s = jam.state;
@@ -371,6 +397,7 @@ export class SqlStore implements UnitOfWork, EventLog {
       },
       teams: {
         byId: loadTeam,
+        byIds: loadTeams,
         activeTeamOf: async (jamId, participantId) =>
           (
             await tx
@@ -469,6 +496,7 @@ export class SqlStore implements UnitOfWork, EventLog {
           return {
             items: rows.slice(0, limit).map(subFrom),
             lastKey: rows.length > limit ? String(rows[limit - 1]!.seq) : null,
+            keys: rows.slice(0, limit).map((r) => String(r.seq)),
           };
         },
         save: async (sub) => {

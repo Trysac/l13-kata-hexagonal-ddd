@@ -87,11 +87,20 @@ export function createUseCases(d: Dependencies) {
     return u;
   }
 
-  async function handles(r: Repositories, team: Team): Promise<Map<string, string>> {
-    const map = new Map<string, string>();
-    for (const m of team.state.members)
-      map.set(m.participantId, (await r.users.byId(m.participantId))?.handle ?? "");
-    return map;
+  /** Handles of the members of the given teams, in one batch read. */
+  async function handles(r: Repositories, ...teams: Team[]): Promise<Map<string, string>> {
+    const ids = [...new Set(teams.flatMap((t) => t.state.members.map((m) => m.participantId)))];
+    return new Map((await r.users.byIds(ids)).map((u) => [u.id, u.handle]));
+  }
+
+  /** Submission views of one jam with their team names, teams read in one batch. */
+  async function subViews(r: Repositories, subs: Submission[], jam: Jam) {
+    const teams = new Map(
+      (await r.teams.byIds([...new Set(subs.map((s) => s.state.teamId))])).map((t) => [t.id, t]),
+    );
+    return subs.map((sub) =>
+      submissionView(sub, jam, teams.get(sub.state.teamId)!.state.name, d.cover),
+    );
   }
 
   async function subView(r: Repositories, sub: Submission, jam: Jam) {
@@ -146,7 +155,7 @@ export function createUseCases(d: Dependencies) {
         const items = [];
         for (const jam of page.items)
           items.push(jamView(await loadJam(r, jam), viewer?.id ?? null));
-        return { items, lastKey: page.lastKey };
+        return { items, lastKey: page.lastKey, keys: page.keys };
       });
     },
 
@@ -272,13 +281,38 @@ export function createUseCases(d: Dependencies) {
       });
     },
 
+    /** Submission with its team and member handles in one unit (the "submission detail" screen). */
+    async submissionDetail(ctx: UnitContext, id: string) {
+      return uow.run(ctx, async (r) => {
+        const sub = await r.submissions.byId(id);
+        if (!sub) return null;
+        const jam = await loadJam(r, await r.jams.byId(sub.state.jamId));
+        const team = (await r.teams.byId(sub.state.teamId))!;
+        return {
+          submission: submissionView(sub, jam, team.state.name, d.cover),
+          team: teamView(team, await handles(r, team)),
+        };
+      });
+    },
+
+    /** Teams by id with member handles, two batch reads whatever the count (GraphQL loader). */
+    async teamsByIds(ctx: UnitContext, ids: readonly string[]) {
+      return uow.run(ctx, async (r) => {
+        const teams = await r.teams.byIds(ids);
+        const names = await handles(r, ...teams);
+        return teams.map((t) => teamView(t, names));
+      });
+    },
+
     async listSubmissions(ctx: UnitContext, slug: string, afterKey: string | null, limit: number) {
       return uow.run(ctx, async (r) => {
         const jam = await loadJam(r, await r.jams.bySlug(slug));
         const page = await r.submissions.page(jam.id, afterKey, limit);
-        const items = [];
-        for (const sub of page.items) items.push(await subView(r, sub, jam));
-        return { items, lastKey: page.lastKey };
+        return {
+          items: await subViews(r, page.items, jam),
+          lastKey: page.lastKey,
+          keys: page.keys,
+        };
       });
     },
 
@@ -380,15 +414,15 @@ export function createUseCases(d: Dependencies) {
             entries: sheet.state.entries,
           };
         const ballots = await r.ballots.ofJam(jam.id);
-        const rows = [];
-        for (const sub of await r.submissions.ofJam(jam.id)) {
-          const team = await r.teams.byId(sub.state.teamId);
-          rows.push({
-            sub,
-            teamName: team!.state.name,
-            n: ballots.filter((b) => b.submissionId === sub.id).length,
-          });
-        }
+        const subs = await r.submissions.ofJam(jam.id);
+        const teams = new Map(
+          (await r.teams.byIds(subs.map((x) => x.state.teamId))).map((t) => [t.id, t.state.name]),
+        );
+        const rows = subs.map((sub) => ({
+          sub,
+          teamName: teams.get(sub.state.teamId)!,
+          n: ballots.filter((b) => b.submissionId === sub.id).length,
+        }));
         rows.sort(
           (a, b) =>
             b.n - a.n ||

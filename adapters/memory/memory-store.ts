@@ -144,12 +144,17 @@ export class MemoryStore implements UnitOfWork, EventLog {
       const rest =
         after === null ? all : all.filter((x) => (asc ? key(x) > after : key(x) < after));
       const items = rest.slice(0, limit);
-      return { items, lastKey: rest.length > limit ? String(key(items[items.length - 1]!)) : null };
+      return {
+        items,
+        lastKey: rest.length > limit ? String(key(items[items.length - 1]!)) : null,
+        keys: items.map((x) => String(key(x))),
+      };
     };
 
     return {
       users: {
         byId: async (id) => t.users.get(id) ?? null,
+        byIds: async (ids) => ids.flatMap((id) => t.users.get(id) ?? []),
         byHandle: async (handle) => [...t.users.values()].find((u) => u.handle === handle) ?? null,
         add: async (u) => void t.users.set(u.id, u),
       },
@@ -166,7 +171,11 @@ export class MemoryStore implements UnitOfWork, EventLog {
         page: async (afterKey, limit) => {
           const all = [...t.jams.values()].sort((a, b) => b.seq - a.seq);
           const p = page(all, (j) => j.seq, afterKey, limit, false);
-          return { items: p.items.map((j) => Jam.rehydrate(copy(j.state))), lastKey: p.lastKey };
+          return {
+            items: p.items.map((j) => Jam.rehydrate(copy(j.state))),
+            lastKey: p.lastKey,
+            keys: p.keys,
+          };
         },
         save: async (jam) => {
           const row = [...t.jams.values()].find((j) => j.state.id === jam.id);
@@ -183,6 +192,11 @@ export class MemoryStore implements UnitOfWork, EventLog {
           const s = t.teams.get(id);
           return s ? Team.rehydrate(copy(s)) : null;
         },
+        byIds: async (ids) =>
+          ids.flatMap((id) => {
+            const s = t.teams.get(id);
+            return s ? [Team.rehydrate(copy(s))] : [];
+          }),
         activeTeamOf: async (jamId, participantId) =>
           [...t.teams.values()].find(
             (team) =>
@@ -220,6 +234,7 @@ export class MemoryStore implements UnitOfWork, EventLog {
           return {
             items: p.items.map((s) => Submission.rehydrate(copy(s.state))),
             lastKey: p.lastKey,
+            keys: p.keys,
           };
         },
         save: async (sub) => {

@@ -1,5 +1,5 @@
 // Composition root of the hexagonal server: picks the secondary adapters (STORE=pglite|memory),
-// builds the use cases and plugs the primary adapters (REST; GraphQL in adapters/graphql).
+// builds the use cases and plugs the primary adapters (REST and GraphQL).
 //   KATAJAM_TEST_MODE=true node apps/server/main.ts      (port KATAJAM_PORT, default 21300)
 import { randomBytes } from "node:crypto";
 import { createChassis, MemoryIdempotencyStore, type Chassis } from "#shared/chassis.ts";
@@ -12,6 +12,7 @@ import type { EventLog, UnitOfWork } from "#application/ports.ts";
 import { MemoryStore } from "#adapters/memory/memory-store.ts";
 import { SqlStore } from "#adapters/sql/sql-store.ts";
 import { registerRest } from "#adapters/rest/rest.ts";
+import { registerGraphql } from "#adapters/graphql/graphql.ts";
 import { LogNotifier, OutboxDispatcher } from "#adapters/notifications/dispatcher.ts";
 
 export interface ServerOptions {
@@ -64,6 +65,7 @@ export async function createServer(
     fingerprint: async () => uow.fingerprint(),
   });
   registerRest(chassis, uc);
+  registerGraphql(chassis, uc, { testMode: opts.testMode });
   chassis.app.addHook("onResponse", async () => {
     await dispatcher.dispatch();
   });

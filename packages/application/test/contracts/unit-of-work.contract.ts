@@ -39,6 +39,31 @@ export function portContract(name: string, make: () => Promise<Store>): void {
       });
     });
 
+    it("users and teams: batch reads skip unknown ids and accept an empty list", async () => {
+      const s = await make();
+      await s.run({}, async (r) => {
+        await r.users.add(newUser("o1", "olga", "organizer"));
+        await r.users.add(newUser("u1", "ana", "participant"));
+        await r.users.add(newUser("u2", "ben", "participant"));
+        const j = Jam.schedule("j1", "o1", newJam("jam-b"), T0);
+        j.advance("o1", "registration", at(1));
+        await r.jams.save(j);
+        await r.teams.save(Team.form("t1", j, newUser("u1", "ana", "participant"), "Foxes", at(2)));
+        await r.teams.save(Team.form("t2", j, newUser("u2", "ben", "participant"), "Owls", at(2)));
+      });
+      await s.run({}, async (r) => {
+        const users = await r.users.byIds(["u2", "nobody", "u1"]);
+        expect(users.map((u) => u.handle).sort()).toEqual(["ana", "ben"]);
+        expect(await r.users.byIds([])).toEqual([]);
+        const teams = await r.teams.byIds(["t2", "t1", "missing"]);
+        expect(teams.map((t) => t.state.name).sort()).toEqual(["Foxes", "Owls"]);
+        expect(teams.find((t) => t.id === "t1")!.state.members.map((m) => m.participantId)).toEqual(
+          ["u1"],
+        );
+        expect(await r.teams.byIds([])).toEqual([]);
+      });
+    });
+
     it("jams: round trip, version check, newest-first pages and outbox events", async () => {
       const s = await make();
       await s.run(
@@ -59,6 +84,10 @@ export function portContract(name: string, make: () => Promise<Store>): void {
         const p2 = await r.jams.page(p1.lastKey, 2);
         expect(p2.items.map((j) => j.slug)).toEqual(["jam-a"]);
         expect(p2.lastKey).toBeNull();
+        // one key per item; paging after the first key continues with the second item
+        expect(p1.keys).toHaveLength(2);
+        expect(p1.keys[1]).toBe(p1.lastKey);
+        expect((await r.jams.page(p1.keys[0]!, 1)).items.map((j) => j.slug)).toEqual(["jam-b"]);
       });
       // two units load the same jam; the second save loses
       const stale = await s.run({}, async (r) => (await r.jams.bySlug("jam-a"))!);

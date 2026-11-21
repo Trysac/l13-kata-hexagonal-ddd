@@ -1,6 +1,12 @@
+import { createRequire } from "node:module";
 import { defineConfig } from "vitest/config";
 
+const require = createRequire(import.meta.url);
+
 export default defineConfig({
+  // graphql has no exports map: Vite would pick index.mjs for our code while Node loads index.js
+  // for graphql-yoga (two realms). Use the entry Node uses at runtime.
+  resolve: { alias: [{ find: /^graphql$/, replacement: require.resolve("graphql") }] },
   test: {
     include: [
       "packages/**/test/**/*.test.ts",

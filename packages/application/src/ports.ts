@@ -21,10 +21,14 @@ export interface Page<T> {
   items: T[];
   /** Opaque key of the last item when more items follow; the REST adapter signs it. */
   lastKey: string | null;
+  /** Key of each item, in order: paging after `keys[i]` continues with item i + 1 (GraphQL edge cursors). */
+  keys: string[];
 }
 
 export interface UserRepository {
   byId(id: string): Promise<User | null>;
+  /** Batch read (one query in SQL); unknown ids are skipped, order is not guaranteed. */
+  byIds(ids: readonly string[]): Promise<User[]>;
   byHandle(handle: string): Promise<User | null>;
   add(user: User): Promise<void>;
 }
@@ -40,6 +44,8 @@ export interface JamRepository {
 
 export interface TeamRepository {
   byId(id: string): Promise<Team | null>;
+  /** Batch read (one query in SQL); unknown ids are skipped, order is not guaranteed. */
+  byIds(ids: readonly string[]): Promise<Team[]>;
   activeTeamOf(jamId: string, participantId: string): Promise<string | null>;
   nameTaken(jamId: string, name: string): Promise<boolean>;
   save(team: Team): Promise<void>;
