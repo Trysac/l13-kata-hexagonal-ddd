@@ -1,7 +1,7 @@
 // Layered control — data access layer. Plain Kysely queries over the shared schema; services pass
 // the transaction in. No ports, no mapping layer: rows are mapped where they are used.
 import type { Kysely, Transaction } from "kysely";
-import { json, type DB } from "#shared/db.ts";
+import { json, type DB, type JamExtensionRow } from "#shared/db.ts";
 
 export type Tx = Kysely<DB> | Transaction<DB>;
 
@@ -31,6 +31,7 @@ export interface JamRow {
   starts_at: Date;
   submission_deadline: Date;
   judging_ends_at: Date;
+  extensions: JamExtensionRow[];
   last_transition_at: Date | null;
   created_at: Date;
 }
@@ -84,6 +85,7 @@ const jamColumns = [
   "starts_at",
   "submission_deadline",
   "judging_ends_at",
+  "extensions",
   "last_transition_at",
   "created_at",
 ] as const;
@@ -108,7 +110,7 @@ export const jams = {
     if (beforeSeq) q = q.where("seq", "<", beforeSeq);
     return q.execute() as Promise<JamRow[]>;
   },
-  insert: (tx: Tx, row: Omit<JamRow, "seq" | "last_transition_at">) =>
+  insert: (tx: Tx, row: Omit<JamRow, "seq" | "last_transition_at" | "extensions">) =>
     tx
       .insertInto("jams")
       .values({ ...row, last_transition_at: null })
@@ -117,6 +119,18 @@ export const jams = {
     tx
       .updateTable("jams")
       .set((eb) => ({ phase, last_transition_at: at, version: eb("version", "+", 1) }))
+      .where("id", "=", id)
+      .execute(),
+  /** CS4 */
+  extend: (tx: Tx, id: string, deadline: Date, judgingEndsAt: Date, list: JamExtensionRow[]) =>
+    tx
+      .updateTable("jams")
+      .set((eb) => ({
+        submission_deadline: deadline,
+        judging_ends_at: judgingEndsAt,
+        extensions: JSON.stringify(list),
+        version: eb("version", "+", 1),
+      }))
       .where("id", "=", id)
       .execute(),
   criteria: (tx: Tx, jamId: string) =>

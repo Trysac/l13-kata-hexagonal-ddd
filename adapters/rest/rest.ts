@@ -3,7 +3,7 @@
 import type { Chassis, Ctx, Res } from "#shared/chassis.ts";
 import { decodeCursor, encodeCursor, limitOf, Problem, statusOf } from "#shared/http.ts";
 import type { JudgeType, User } from "#domain/identity/user.ts";
-import type { NewJam } from "#domain/jams/jam.ts";
+import type { ExtendBy, NewJam } from "#domain/jams/jam.ts";
 import type { Phase } from "#domain/jams/phase.ts";
 import { DomainError } from "#domain/shared/domain.ts";
 import type { SubmissionInput, UseCases, WebhookInput } from "#application/usecases.ts";
@@ -117,6 +117,24 @@ export function registerRest(c: Chassis<User>, uc: UseCases): void {
         (ctx.body as { to: Phase }).to,
       ),
     }),
+  );
+  route(
+    "POST",
+    "/api/v1/jams/:slug/deadline-extensions",
+    { schema: "jam-requests.schema.json#/$defs/DeadlineExtension", auth: true },
+    async (ctx) => {
+      const body = ctx.body as { extendBy: ExtendBy; reason: string };
+      return {
+        status: 200,
+        body: await uc.extendDeadline(
+          unit(ctx),
+          me(ctx),
+          ctx.params.slug!,
+          body.extendBy,
+          body.reason,
+        ),
+      };
+    },
   );
 
   route(

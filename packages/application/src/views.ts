@@ -27,6 +27,11 @@ export function jamView(jam: Jam, viewerId: string | null) {
     criteria: s.criteria.map((c) => ({ key: c.key, name: c.name, weight: c.weight })),
     ...(s.aiUsageCriterion ? { aiUsageCriterion: { ...s.aiUsageCriterion } } : {}),
     schedule: jam.scheduleView(),
+    extensions: s.extensions.map((e) => ({
+      extendBy: { ...e.extendBy },
+      reason: e.reason,
+      at: instant(e.at),
+    })),
     createdAt: instant(s.createdAt),
   };
 }

@@ -24,6 +24,7 @@ export type RuleCode =
   | "conflict-already-declared"
   | "criteria-mismatch"
   | "reserved-criterion-key"
+  | "extension-not-allowed"
   | "concurrent-modification";
 
 /** A business rule was violated. Adapters translate the code into their protocol. */

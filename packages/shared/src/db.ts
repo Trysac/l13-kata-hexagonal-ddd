@@ -36,9 +36,17 @@ export interface JamsTable {
   starts_at: Ts;
   submission_deadline: Ts;
   judging_ends_at: Ts;
+  /** CS4 */
+  extensions: ColumnType<JamExtensionRow[], string | undefined, string>;
   last_transition_at: Ts | null;
   created_at: Ts;
   version: Generated<number>;
+}
+/** CS4: one applied extension as stored; `at` is an RFC 3339 instant. */
+export interface JamExtensionRow {
+  extendBy: { days?: number; hours?: number; minutes?: number };
+  reason: string;
+  at: string;
 }
 export interface JamCriteriaTable {
   jam_id: string;

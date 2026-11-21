@@ -5,7 +5,7 @@ import { randomBytes } from "node:crypto";
 import type { Kysely, Transaction } from "kysely";
 import { jsonArrayFrom } from "kysely/helpers/postgres";
 import type { User } from "#domain/identity/user.ts";
-import { Jam, type AiPolicy } from "#domain/jams/jam.ts";
+import { Jam, type AiPolicy, type DeadlineExtension } from "#domain/jams/jam.ts";
 import type { Phase } from "#domain/jams/phase.ts";
 import { Team } from "#domain/teams/team.ts";
 import { Submission } from "#domain/submissions/submission.ts";
@@ -27,6 +27,8 @@ import type { DB } from "#shared/db.ts";
 type Tx = Transaction<DB>;
 const inst = (d: Date | string) => Temporal.Instant.fromEpochMilliseconds(new Date(d).getTime());
 const date = (i: Temporal.Instant) => new Date(i.epochMilliseconds);
+const extensionsJson = (list: readonly DeadlineExtension[]) =>
+  JSON.stringify(list.map((e) => ({ ...e, at: e.at.toString() })));
 const json = (v: unknown) => JSON.stringify(v);
 
 export class SqlStore implements UnitOfWork, EventLog {
@@ -168,6 +170,7 @@ export class SqlStore implements UnitOfWork, EventLog {
           submissionDeadline: inst(j.submission_deadline),
           judgingEndsAt: inst(j.judging_ends_at),
         },
+        extensions: j.extensions.map((e) => ({ ...e, at: Temporal.Instant.from(e.at) })),
         lastTransitionAt: j.last_transition_at ? inst(j.last_transition_at) : null,
         createdAt: inst(j.created_at),
         version: j.version,
@@ -376,6 +379,7 @@ export class SqlStore implements UnitOfWork, EventLog {
                   starts_at: date(s.schedule.startsAt),
                   submission_deadline: date(s.schedule.submissionDeadline),
                   judging_ends_at: date(s.schedule.judgingEndsAt),
+                  extensions: extensionsJson(s.extensions),
                   last_transition_at: s.lastTransitionAt ? date(s.lastTransitionAt) : null,
                   created_at: date(s.createdAt),
                   version: 1,
@@ -399,6 +403,9 @@ export class SqlStore implements UnitOfWork, EventLog {
                 .updateTable("jams")
                 .set({
                   phase: s.phase,
+                  submission_deadline: date(s.schedule.submissionDeadline),
+                  judging_ends_at: date(s.schedule.judgingEndsAt),
+                  extensions: extensionsJson(s.extensions),
                   last_transition_at: s.lastTransitionAt ? date(s.lastTransitionAt) : null,
                   version: expected + 1,
                 })

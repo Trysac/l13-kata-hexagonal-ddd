@@ -84,6 +84,33 @@ export function portContract(name: string, make: () => Promise<Store>): void {
       });
     });
 
+    it("jams: an extended schedule and its extensions round trip (CS4)", async () => {
+      const s = await make();
+      await s.run({}, async (r) => {
+        await r.users.add(newUser("o1", "olga", "organizer"));
+        await r.jams.save(Jam.schedule("j-x", "o1", newJam("jam-x"), T0));
+      });
+      await s.run({}, async (r) => {
+        const jam = (await r.jams.bySlug("jam-x"))!;
+        expect(jam.state.extensions).toEqual([]);
+        jam.extendDeadline("o1", { days: 1 }, "Holiday", at(1));
+        jam.extendDeadline("o1", { hours: 2, minutes: 30 }, "Outage", at(2));
+        await r.jams.save(jam);
+      });
+      await s.run({}, async (r) => {
+        const jam = await r.jams.byId("j-x");
+        expect(jam.scheduleView()).toEqual({
+          startsAt: "2027-03-02T12:00:00Z",
+          submissionDeadline: "2027-03-05T14:30:00Z",
+          judgingEndsAt: "2027-03-09T14:30:00Z",
+        });
+        expect(jam.state.extensions).toEqual([
+          { extendBy: { days: 1 }, reason: "Holiday", at: at(1) },
+          { extendBy: { hours: 2, minutes: 30 }, reason: "Outage", at: at(2) },
+        ]);
+      });
+    });
+
     it("jams: round trip of the AI usage criterion (CS1)", async () => {
       const s = await make();
       await s.run({}, async (r) => {

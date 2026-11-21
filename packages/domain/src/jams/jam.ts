@@ -35,6 +35,20 @@ export interface Schedule {
   readonly judgingEndsAt: Temporal.Instant;
 }
 
+/** CS4: an extension; days are calendar days in the jam time zone, hours and minutes exact. */
+export interface ExtendBy {
+  readonly days?: number;
+  readonly hours?: number;
+  readonly minutes?: number;
+}
+
+/** CS4: one applied extension. */
+export interface DeadlineExtension {
+  readonly extendBy: ExtendBy;
+  readonly reason: string;
+  readonly at: Temporal.Instant;
+}
+
 export interface JamState {
   id: string;
   slug: string;
@@ -51,6 +65,7 @@ export interface JamState {
   criteria: Criterion[];
   aiUsageCriterion: AiUsageCriterion | null;
   schedule: Schedule;
+  extensions: DeadlineExtension[];
   lastTransitionAt: Temporal.Instant | null;
   createdAt: Temporal.Instant;
   version: number;
@@ -161,6 +176,7 @@ export class Jam extends AggregateRoot {
       ],
       aiUsageCriterion: input.aiUsageCriterion ? { ...input.aiUsageCriterion } : null,
       schedule: input.schedule,
+      extensions: [],
       lastTransitionAt: null,
       createdAt: now,
       version: 0,
@@ -258,6 +274,53 @@ export class Jam extends AggregateRoot {
       });
     }
     return { from, to, at: when };
+  }
+
+  /**
+   * CS4: the owner extends the submission deadline before submissions close; every later instant
+   * moves by the same amount (days keep the wall clock of the jam time zone), startsAt does not.
+   * Callers refresh the jam first, so a jam past its grace period is already submissions_closed.
+   */
+  extendDeadline(actorId: string, extendBy: ExtendBy, reason: string, now: Temporal.Instant): void {
+    this.assertOwner(actorId);
+    if (this.s.phase !== "draft" && this.s.phase !== "registration" && this.s.phase !== "running")
+      throw new DomainError("extension-not-allowed", `jam is ${this.s.phase}`);
+    const units = [extendBy.days, extendBy.hours, extendBy.minutes];
+    if (units.some((u) => u !== undefined && (!Number.isInteger(u) || u < 0)))
+      throw new DomainError("validation-failed", "extension units are whole numbers", "/extendBy");
+    if (!units.some((u) => (u ?? 0) > 0))
+      throw new DomainError(
+        "validation-failed",
+        "an extension needs a unit above zero",
+        "/extendBy",
+      );
+    const shift = (i: Temporal.Instant) =>
+      i
+        .toZonedDateTimeISO(this.s.timeZone)
+        .add({ days: extendBy.days ?? 0 })
+        .add({ hours: extendBy.hours ?? 0, minutes: extendBy.minutes ?? 0 })
+        .toInstant();
+    const { startsAt, submissionDeadline, judgingEndsAt } = this.s.schedule;
+    this.s.schedule = {
+      startsAt,
+      submissionDeadline: shift(submissionDeadline),
+      judgingEndsAt: shift(judgingEndsAt),
+    };
+    const record = { extendBy: { ...extendBy }, reason, at: now };
+    this.s.extensions = [...this.s.extensions, record];
+    this.record({
+      context: "jams",
+      name: "DeadlineExtended",
+      subject: this.s.id,
+      data: {
+        jamId: this.s.id,
+        slug: this.s.slug,
+        extendBy: { ...extendBy },
+        reason,
+        schedule: this.scheduleView(),
+      },
+      at: now,
+    });
   }
 
   /** The instant of the last transition (used to stamp locks and the result sheet). */

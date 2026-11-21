@@ -34,6 +34,8 @@ create table if not exists jams (
   starts_at timestamptz not null,
   submission_deadline timestamptz not null,
   judging_ends_at timestamptz not null,
+  -- CS4: applied deadline extensions, oldest first: [{ extendBy, reason, at }]
+  extensions jsonb not null default '[]',
   last_transition_at timestamptz,
   created_at timestamptz not null,
   version int not null default 1

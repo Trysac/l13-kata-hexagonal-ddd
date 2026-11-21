@@ -433,3 +433,157 @@ describe("Judge types (CS2)", () => {
     expect(staffBallot.state.weight).toBe(4);
   });
 });
+
+describe("Deadline extension (CS4)", () => {
+  const iso = (j: Jam) => j.scheduleView();
+  const extended = (j: Jam) => j.pullEvents().filter((e) => e.name === "DeadlineExtended");
+
+  it("moves the deadline and judging by exact hours and minutes; startsAt stays", () => {
+    const { jam } = runningJam();
+    jam.pullEvents();
+    jam.extendDeadline(org.id, { hours: 2, minutes: 15 }, "Build server outage", at(70));
+    expect(iso(jam)).toEqual({
+      startsAt: "2027-03-02T12:00:00Z",
+      submissionDeadline: "2027-03-04T14:15:00Z",
+      judgingEndsAt: "2027-03-08T14:15:00Z",
+    });
+    expect(jam.state.extensions).toEqual([
+      { extendBy: { hours: 2, minutes: 15 }, reason: "Build server outage", at: at(70) },
+    ]);
+    const [event, ...rest] = extended(jam);
+    expect(rest).toEqual([]);
+    expect(event!.subject).toBe("jam1");
+    expect(event!.at).toEqual(at(70));
+    expect(event!.data).toEqual({
+      jamId: "jam1",
+      slug: "spring-jam",
+      extendBy: { hours: 2, minutes: 15 },
+      reason: "Build server outage",
+      schedule: iso(jam),
+    });
+  });
+
+  it("gives teams the time back: the old deadline plus grace is now on time", () => {
+    const { jam } = runningJam({ graceMinutes: 30 });
+    jam.extendDeadline(org.id, { hours: 2 }, "Outage", at(70));
+    expect(jam.refresh(at(72, 31))).toEqual([]);
+    expect(jam.submissionLateness(at(72, 31))).toBe(false);
+  });
+
+  it("keeps the wall clock across the DST start: +1 day is 23 h in America/New_York", () => {
+    const jam = Jam.schedule(
+      "jam-ny",
+      org.id,
+      input({
+        timeZone: "America/New_York",
+        schedule: {
+          startsAt: Temporal.Instant.from("2027-03-12T23:00:00Z"),
+          submissionDeadline: Temporal.Instant.from("2027-03-13T18:00:00-05:00"),
+          judgingEndsAt: Temporal.Instant.from("2027-03-18T12:00:00-04:00"),
+        },
+      }),
+      T0,
+    );
+    jam.extendDeadline(org.id, { days: 1 }, "Regional holiday", T0);
+    expect(iso(jam)).toEqual({
+      startsAt: "2027-03-12T23:00:00Z",
+      submissionDeadline: "2027-03-14T22:00:00Z",
+      judgingEndsAt: "2027-03-19T16:00:00Z",
+    });
+    // days first in the zone, then the exact duration
+    jam.extendDeadline(org.id, { days: 1, hours: 1, minutes: 30 }, "Second extension", T0);
+    expect(iso(jam).submissionDeadline).toBe("2027-03-15T23:30:00Z");
+    expect(jam.state.extensions.map((e) => e.reason)).toEqual([
+      "Regional holiday",
+      "Second extension",
+    ]);
+  });
+
+  it("is allowed in draft, registration and running; refused once submissions close", () => {
+    const draft = Jam.schedule("d", org.id, input(), T0);
+    draft.extendDeadline(org.id, { minutes: 5 }, "Draft", T0);
+    expect(iso(draft).submissionDeadline).toBe("2027-03-04T12:05:00Z");
+    const { jam } = runningJam({ graceMinutes: 30 });
+    jam.refresh(at(72, 31));
+    expect(jam.phase).toBe("submissions_closed");
+    const before = iso(jam);
+    expect(code(() => jam.extendDeadline(org.id, { hours: 1 }, "Too late", at(72, 31)))).toBe(
+      "extension-not-allowed",
+    );
+    expect(iso(jam)).toEqual(before);
+    expect(jam.state.extensions).toEqual([]);
+  });
+
+  it("is owner-only and needs a unit above zero", () => {
+    const { jam } = runningJam();
+    expect(code(() => jam.extendDeadline("o2", { hours: 1 }, "Not my jam", at(30)))).toBe(
+      "forbidden",
+    );
+    expect(code(() => jam.extendDeadline(org.id, {}, "Nothing", at(30)))).toBe("validation-failed");
+    expect(
+      code(() => jam.extendDeadline(org.id, { days: 0, minutes: 0 }, "Nothing either", at(30))),
+    ).toBe("validation-failed");
+    expect(code(() => jam.extendDeadline(org.id, { hours: -1, days: 1 }, "Negative", at(30)))).toBe(
+      "validation-failed",
+    );
+    expect(jam.state.extensions).toEqual([]);
+  });
+
+  it("exact durations shift both later instants equally and keep the phase order (property)", () => {
+    fc.assert(
+      fc.property(
+        fc.integer({ min: 0, max: 720 }),
+        fc.integer({ min: 0, max: 1440 }),
+        fc.constantFrom("UTC", "America/New_York", "Europe/Madrid", "Australia/Lord_Howe"),
+        (hours, minutes, timeZone) => {
+          fc.pre(hours + minutes > 0);
+          const jam = Jam.schedule("p", org.id, input({ timeZone }), T0);
+          const old = jam.state.schedule;
+          jam.extendDeadline(org.id, { hours, minutes }, "Property", T0);
+          const s = jam.state.schedule;
+          const moved = (a: Temporal.Instant, b: Temporal.Instant) =>
+            b.since(a).total({ unit: "minutes" });
+          expect(s.startsAt).toEqual(old.startsAt);
+          expect(moved(old.submissionDeadline, s.submissionDeadline)).toBe(hours * 60 + minutes);
+          expect(moved(old.judgingEndsAt, s.judgingEndsAt)).toBe(hours * 60 + minutes);
+          expect(Temporal.Instant.compare(s.startsAt, s.submissionDeadline)).toBe(-1);
+          expect(Temporal.Instant.compare(s.submissionDeadline, s.judgingEndsAt)).toBe(-1);
+        },
+      ),
+    );
+  });
+
+  it("days keep the local time of day in the jam zone, whatever the DST rules (property)", () => {
+    fc.assert(
+      fc.property(
+        fc.integer({ min: 1, max: 30 }),
+        fc.integer({ min: 0, max: 364 }),
+        fc.constantFrom("America/New_York", "Europe/Madrid", "Australia/Sydney", "Asia/Tokyo"),
+        (days, dayOfYear, timeZone) => {
+          // noon is never inside a DST gap or overlap in these zones
+          const local = Temporal.PlainDate.from("2027-01-01")
+            .add({ days: dayOfYear })
+            .toZonedDateTime({ timeZone, plainTime: "12:00" });
+          const deadline = local.toInstant();
+          const jam = Jam.schedule(
+            "p",
+            org.id,
+            input({
+              timeZone,
+              schedule: {
+                startsAt: deadline.subtract({ hours: 24 }),
+                submissionDeadline: deadline,
+                judgingEndsAt: deadline.add({ hours: 96 }),
+              },
+            }),
+            T0,
+          );
+          jam.extendDeadline(org.id, { days }, "Property", T0);
+          const shifted = jam.state.schedule.submissionDeadline.toZonedDateTimeISO(timeZone);
+          expect(shifted.toPlainTime().toString()).toBe("12:00:00");
+          expect(shifted.toPlainDate().equals(local.toPlainDate().add({ days }))).toBe(true);
+        },
+      ),
+    );
+  });
+});
