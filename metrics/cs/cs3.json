@@ -1,7 +1,7 @@
 {
   "schema": "l13-cs-measure.v1",
   "change": "CS3",
-  "base": "main",
+  "base": "7f2faa7",
   "head": "882b95a",
   "hexagonal": {
     "files_touched": 9,
@@ -41,7 +41,9 @@
     "files_touched": 6,
     "lines_added": 217,
     "lines_deleted": 3,
-    "contexts_touched": [],
+    "contexts_touched": [
+      "notifications"
+    ],
     "files": [
       "apps/control-layered/main.ts",
       "apps/control-layered/repositories.ts",

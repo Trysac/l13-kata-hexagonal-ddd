@@ -1,6 +1,6 @@
 // Measures a change scenario from its git diff (change-scenarios/README.md measurement block),
 // split by implementation, and writes metrics/cs/<cs>.json.
-//   node scripts/cs-measure.ts --cs CS1 [--base main] [--tests-broken-hexagonal N]
+//   node scripts/cs-measure.ts --cs CS1 [--base main] [--head HEAD] [--tests-broken-hexagonal N]
 //     [--tests-broken-control N] [--ci-minutes M] [--attempts N] [--notes "..."]
 // Implementation of a path: control = apps/control-layered; hexagonal = packages/domain,
 // packages/application, adapters, apps/server; shared = packages/shared (counted apart: both
@@ -15,6 +15,7 @@ const { values } = parseArgs({
   options: {
     cs: { type: "string" },
     base: { type: "string", default: "main" },
+    head: { type: "string", default: "HEAD" },
     "tests-broken-hexagonal": { type: "string", default: "0" },
     "tests-broken-control": { type: "string", default: "0" },
     "ci-minutes": { type: "string", default: "0" },
@@ -63,12 +64,12 @@ function contextOf(p: string): string | null {
   if (service)
     return (
       CONTROL_CONTEXTS[service[1]!] ??
-      (service[1] === "notification-service" ? "notifications" : null)
+      (/^(notification|webhook)-/.test(service[1]!) ? "notifications" : null)
     );
   return null;
 }
 
-const raw = execFileSync("git", ["diff", "--numstat", `${values.base}...HEAD`], {
+const raw = execFileSync("git", ["diff", "--numstat", `${values.base}...${values.head}`], {
   cwd: repoRoot,
   encoding: "utf8",
 });
@@ -113,7 +114,7 @@ const result = {
   schema: "l13-cs-measure.v1",
   change: values.cs,
   base: values.base,
-  head: execFileSync("git", ["rev-parse", "--short", "HEAD"], {
+  head: execFileSync("git", ["rev-parse", "--short", values.head!], {
     cwd: repoRoot,
     encoding: "utf8",
   }).trim(),
