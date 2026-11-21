@@ -4,8 +4,8 @@
     "id": "l13-control-layered",
     "architecture": "layered",
     "specVersion": "1.0.0",
-    "commit": "97582e6",
-    "measuredAt": "2026-11-21T08:07:07Z",
+    "commit": "73c0465",
+    "measuredAt": "2026-11-21T08:34:55Z",
     "runner": {
       "os": "Windows_NT (local development PC)",
       "cpu": "Intel(R) Core(TM) Ultra 7 258V",

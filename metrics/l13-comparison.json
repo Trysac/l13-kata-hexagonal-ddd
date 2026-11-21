@@ -1,7 +1,7 @@
 {
   "schema": "l13-comparison.v1",
-  "commit": "97582e6",
-  "measuredAt": "2026-11-21T08:07:07Z",
+  "commit": "73c0465",
+  "measuredAt": "2026-11-21T08:34:55Z",
   "method": {
     "loc": "code lines = non-blank lines that are not only a comment (scripts/kata-metrics.ts, scc-like, not scc); tests excluded",
     "ceremony": "ports = application/src/ports.ts; mappers = X.rehydrate(...) blocks in adapters + static rehydrate and get state() in aggregates; views = application/src/views.ts (control: its *View functions); wiring = composition root main.ts",
@@ -64,8 +64,8 @@
         "loc": 3192
       },
       "tests": {
-        "files": 12,
-        "loc": 2261
+        "files": 13,
+        "loc": 2929
       }
     },
     "control": {
@@ -339,11 +339,11 @@
     }
   ],
   "coverage": {
-    "domain": null,
-    "application": null,
-    "core": null,
-    "hexagonal": null,
-    "control": null
+    "domain": 100,
+    "application": 91.67,
+    "core": 96.38,
+    "hexagonal": 93.65,
+    "control": 42.78
   },
   "dependencyRules": {
     "configs": [".dependency-cruiser.cjs", ".dependency-cruiser.clean.cjs"],
@@ -381,37 +381,37 @@
       "coverSvgBytes": 555,
       "requestBytes": 0,
       "p50Ms": {
-        "median": 9.23,
-        "q1": 8.946,
-        "q3": 9.281,
-        "iqr": 0.335
+        "median": 8.926,
+        "q1": 8.686,
+        "q3": 9.163,
+        "iqr": 0.477
       },
       "p95Ms": {
-        "median": 16.149,
-        "q1": 15.297,
-        "q3": 16.922,
-        "iqr": 1.625
+        "median": 12.572,
+        "q1": 12.265,
+        "q3": 15.502,
+        "iqr": 3.237
       },
       "perRun": [
         {
-          "p50Ms": 9.281,
-          "p95Ms": 16.149
+          "p50Ms": 9.163,
+          "p95Ms": 12.572
         },
         {
-          "p50Ms": 8.939,
-          "p95Ms": 15.297
+          "p50Ms": 9.202,
+          "p95Ms": 15.502
         },
         {
-          "p50Ms": 8.946,
-          "p95Ms": 16.922
+          "p50Ms": 8.686,
+          "p95Ms": 12.265
         },
         {
-          "p50Ms": 9.23,
-          "p95Ms": 13.521
+          "p50Ms": 8.926,
+          "p95Ms": 15.524
         },
         {
-          "p50Ms": 10.292,
-          "p95Ms": 21.71
+          "p50Ms": 7.608,
+          "p95Ms": 10.631
         }
       ]
     },
@@ -420,37 +420,37 @@
       "bytes": 415,
       "requestBytes": 242,
       "p50Ms": {
-        "median": 7.175,
-        "q1": 6.89,
-        "q3": 7.284,
-        "iqr": 0.394
+        "median": 6.752,
+        "q1": 6.74,
+        "q3": 7.007,
+        "iqr": 0.267
       },
       "p95Ms": {
-        "median": 13.463,
-        "q1": 12.694,
-        "q3": 15.412,
-        "iqr": 2.718
+        "median": 10.35,
+        "q1": 10.108,
+        "q3": 10.523,
+        "iqr": 0.415
       },
       "perRun": [
         {
-          "p50Ms": 5.569,
-          "p95Ms": 9.65
-        },
-        {
-          "p50Ms": 7.175,
-          "p95Ms": 12.694
+          "p50Ms": 7.007,
+          "p95Ms": 10.35
         },
         {
           "p50Ms": 7.356,
-          "p95Ms": 15.412
+          "p95Ms": 12.773
         },
         {
-          "p50Ms": 6.89,
-          "p95Ms": 13.463
+          "p50Ms": 6.752,
+          "p95Ms": 10.523
         },
         {
-          "p50Ms": 7.284,
-          "p95Ms": 17.548
+          "p50Ms": 6.74,
+          "p95Ms": 10.108
+        },
+        {
+          "p50Ms": 4.585,
+          "p95Ms": 9.324
         }
       ]
     }
@@ -458,24 +458,23 @@
   "mutation": {
     "tool": "StrykerJS (vitest runner, perTest coverage, the core tests in packages/*/test)",
     "report": "reports/mutation/mutation.json",
-    "reportWrittenAt": "2026-11-21T07:14:57Z",
-    "scorePct": 78.8,
-    "killed": 644,
+    "reportWrittenAt": "2026-11-21T08:32:46Z",
+    "scorePct": 93.44,
+    "killed": 774,
     "timeout": 10,
-    "survived": 136,
-    "noCoverage": 40,
-    "invalid": 3,
+    "survived": 54,
+    "noCoverage": 1,
+    "invalid": 2,
     "ignored": 0,
     "survivedOrUncoveredByFile": {
-      "packages/domain/src/identity/user.ts": 19,
-      "packages/domain/src/jams/jam.ts": 53,
-      "packages/domain/src/jams/phase.ts": 4,
-      "packages/domain/src/judging/ballot.ts": 30,
-      "packages/domain/src/results/scoring.ts": 9,
-      "packages/domain/src/teams/team.ts": 33,
-      "packages/domain/src/notifications/webhook-subscription.ts": 8,
-      "packages/domain/src/results/result-sheet.ts": 5,
-      "packages/domain/src/submissions/submission.ts": 15
+      "packages/domain/src/jams/phase.ts": 3,
+      "packages/domain/src/identity/user.ts": 6,
+      "packages/domain/src/jams/jam.ts": 20,
+      "packages/domain/src/judging/ballot.ts": 6,
+      "packages/domain/src/notifications/webhook-subscription.ts": 5,
+      "packages/domain/src/results/scoring.ts": 7,
+      "packages/domain/src/submissions/submission.ts": 1,
+      "packages/domain/src/teams/team.ts": 7
     }
   },
   "pending": [

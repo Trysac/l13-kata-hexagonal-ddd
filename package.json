@@ -41,5 +41,11 @@
     "typescript7": "npm:typescript@7.0.2",
     "vite": "8.3.8",
     "vitest": "^5.1.1"
+  },
+  "pnpm": {
+    "overrides": {
+      "qs@<6.16.1": "6.16.1",
+      "@stryker-mutator/core>minimatch": "11.0.9"
+    }
   }
 }

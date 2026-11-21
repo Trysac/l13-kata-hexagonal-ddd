@@ -124,3 +124,20 @@
   portfolio.yaml, deploy and handoff; impl manifests and kata-metrics validate against the
   vendored schemas; sheet §11 extras live in metrics/l13-comparison.json. Hosting is Cloudflare
   Pages per the protocol; all repos stay private (Miguel's rule of 2026-11-21).
+
+## 2026-11-21 · Final reviews and their resolution
+
+- Three independent reviews (code, security, architecture + spec) in `docs/reviews/`; the first
+  two attempts had no tools (E115). About 40 findings; blockers: a re-claimable pseudonym handle
+  (code B1) and the open §9 items (architecture B1). Security majors: exponential GraphQL
+  validation (a 1 KB query blocked the server 16.6 s) and GraphQL replays keeping a deleted
+  handle.
+- Resolved in one batch by four writers on disjoint surfaces (core, service worker and demo,
+  tooling and measurement, docs) plus one for the mutation score; every fix has a regression test
+  that failed before it. Table: `docs/reviews/2026-11-21-resolution.md`.
+- New measured facts: domain mutation score 93.44 % (first run 78.80 %); core line coverage gated
+  at 90 % (domain 100 %, application 91.67 %); the Clean rule set now proven with 12 planted
+  violations; the SQL adapter had silently dropped stale submission revisions (found by the new
+  contract case).
+- Two hung vitest processes block `coverage/` and therefore `make ci` until the owner stops them
+  (E116).

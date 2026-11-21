@@ -4,8 +4,8 @@
     "id": "l13-kata-hexagonal-ddd",
     "architecture": "hexagonal-ddd",
     "specVersion": "1.0.0",
-    "commit": "97582e6",
-    "measuredAt": "2026-11-21T08:07:07Z",
+    "commit": "73c0465",
+    "measuredAt": "2026-11-21T08:34:55Z",
     "runner": {
       "os": "Windows_NT (local development PC)",
       "cpu": "Intel(R) Core(TM) Ultra 7 258V",
@@ -22,7 +22,8 @@
     "zapHighAlerts": null
   },
   "code": {
-    "loc": 5862
+    "loc": 5862,
+    "coveragePct": 93.65
   },
   "r2": {
     "conformance": {
@@ -108,7 +109,7 @@
       }
     ],
     "quality": {
-      "mutationScoreCorePct": 78.8
+      "mutationScoreCorePct": 93.44
     }
   },
   "pending": [

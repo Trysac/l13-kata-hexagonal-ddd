@@ -99,11 +99,11 @@ lines, tests excluded.
 | of which adapters / composition | 1,508 / 113 | routes 385 · repositories 606 · composition 68 |
 | GraphQL adapter (the control has none) | 304 | — |
 | "Ceremony": ports + mappers + views + wiring | **432** (101 + 126 + 92 + 113) | **162** (0 + 0 + 94 + 68) |
-| Test code | 2,261 lines in 12 files | 0 (acceptance suite only) |
+| Test code | 2,929 lines in 13 files | 0 (acceptance suite only) |
 | Shared technical platform (both use it) | 983 TS + 151 SQL | same |
 | Dependency-rule violations, both rule sets | 0 | 0 |
 
-<sub>Generated from the metrics files measured at commit `97582e6` (2026-11-21T08:07:07Z).</sub>
+<sub>Generated from the metrics files measured at commit `73c0465` (2026-11-21T08:34:55Z).</sub>
 
 <!-- readme-tables:size:end -->
 
@@ -124,7 +124,7 @@ The browser adapter and demo are counted apart in `metrics/l13-comparison.json`.
 
 Hexagonal files by layer over the 5 scenarios: domain 12, application 13, adapters 13, composition 2.
 
-<sub>Generated from the metrics files measured at commit `97582e6` (2026-11-21T08:07:07Z).</sub>
+<sub>Generated from the metrics files measured at commit `73c0465` (2026-11-21T08:34:55Z).</sub>
 
 <!-- readme-tables:change-scenarios:end -->
 
@@ -142,13 +142,13 @@ hexagonal side first, and passed `make ci` on the first attempt except CS5 (2 at
 | Same, hexagonal on PGlite / control on PGlite | 12.7 s / 11.9 s | same |
 | "Submission detail" screen, REST | 2 requests, 1,271 response bytes (555 of them the generated cover SVG) | `submissionDetailScreen` |
 | Same screen, GraphQL | 1 request, 415 response bytes, 242 request bytes | same |
-| In-process p50 / p95 in ms, REST vs GraphQL: median (IQR) of 5 runs of 200 sequential screens, no network | 9.2 (IQR 0.3) / 16.1 (IQR 1.6) vs 7.2 (IQR 0.4) / 13.5 (IQR 2.7) | same; not a load figure |
+| In-process p50 / p95 in ms, REST vs GraphQL: median (IQR) of 5 runs of 200 sequential screens, no network | 8.9 (IQR 0.5) / 12.6 (IQR 3.2) vs 6.8 (IQR 0.3) / 10.3 (IQR 0.4) | same; not a load figure |
 | SQL data statements: submission detail / jam page with N submissions | 4 / 6 for N = 2 and 8 | `test/graphql-on-sql.test.ts` |
-| Line coverage: domain / application / whole hexagonal side | — / — / — | `metrics/l13-comparison.json` `coverage` |
-| Domain mutation score (StrykerJS) | 78.80 % (654 detected, 136 survived, 40 without coverage) | `metrics/l13-comparison.json` `mutation` |
+| Line coverage: domain / application / whole hexagonal side | 100.00 % / 91.67 % / 93.65 % | `metrics/l13-comparison.json` `coverage` |
+| Domain mutation score (StrykerJS) | 93.44 % (784 detected, 54 survived, 1 without coverage) | `metrics/l13-comparison.json` `mutation` |
 | CloudEvents validated over the full suite | 473 per implementation, 14 of 14 types, 0 invalid | `metrics/kata-metrics.json` `r2.conformance` |
 
-<sub>Generated from the metrics files measured at commit `97582e6` (2026-11-21T08:07:07Z).</sub>
+<sub>Generated from the metrics files measured at commit `73c0465` (2026-11-21T08:34:55Z).</sub>
 
 <!-- readme-tables:other:end -->
 

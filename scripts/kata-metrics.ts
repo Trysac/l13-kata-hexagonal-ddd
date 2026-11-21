@@ -268,10 +268,12 @@ const changeOf = (impl: "hexagonal" | "control") =>
   }));
 
 // ---------------------------------------------------------------------------------------------
-// Coverage (coverage/coverage-summary.json of the last `make ci` / `make test`)
+// Coverage (coverage/coverage-summary.json of the last `make ci` / `make test`; KATA_COVERAGE_SUMMARY
+// points at another summary, e.g. a run with --coverage.reportsDirectory elsewhere)
 
 function coverage(prefixes: string[]): number | null {
-  const file = join(repoRoot, "coverage", "coverage-summary.json");
+  const file =
+    process.env.KATA_COVERAGE_SUMMARY ?? join(repoRoot, "coverage", "coverage-summary.json");
   if (!existsSync(file)) return null;
   const summary = JSON.parse(readFileSync(file, "utf8")) as Record<
     string,

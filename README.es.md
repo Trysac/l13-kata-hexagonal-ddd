@@ -102,11 +102,11 @@ sin blancos ni líneas que solo son comentario; sin pruebas.
 | de ellas adaptadores / composición | 1.508 / 113 | rutas 385 · repositorios 606 · composición 68 |
 | Adaptador GraphQL (el control no tiene) | 304 | — |
 | "Ceremonia": puertos + mapeadores + vistas + cableado | **432** (101 + 126 + 92 + 113) | **162** (0 + 0 + 94 + 68) |
-| Código de pruebas | 2.261 líneas en 12 archivos | 0 (solo la suite de aceptación) |
+| Código de pruebas | 2.929 líneas en 13 archivos | 0 (solo la suite de aceptación) |
 | Plataforma técnica compartida (la usan ambos) | 983 TS + 151 SQL | la misma |
 | Violaciones de reglas de dependencias, ambos juegos | 0 | 0 |
 
-<sub>Generado a partir de los archivos de métricas medidos en el commit `97582e6` (2026-11-21T08:07:07Z).</sub>
+<sub>Generado a partir de los archivos de métricas medidos en el commit `73c0465` (2026-11-21T08:34:55Z).</sub>
 
 <!-- readme-tables:size:end -->
 
@@ -127,7 +127,7 @@ El adaptador y la demo del navegador se cuentan aparte en `metrics/l13-compariso
 
 Archivos hexagonales por capa en los 5 escenarios: dominio 12, aplicación 13, adaptadores 13, composición 2.
 
-<sub>Generado a partir de los archivos de métricas medidos en el commit `97582e6` (2026-11-21T08:07:07Z).</sub>
+<sub>Generado a partir de los archivos de métricas medidos en el commit `73c0465` (2026-11-21T08:34:55Z).</sub>
 
 <!-- readme-tables:change-scenarios:end -->
 
@@ -146,13 +146,13 @@ intentos).
 | Lo mismo, hexagonal en PGlite / control en PGlite | 12,7 s / 11,9 s | ídem |
 | Pantalla "detalle de entrega", REST | 2 peticiones, 1.271 bytes de respuesta (555 son el SVG de portada generado) | `submissionDetailScreen` |
 | Misma pantalla, GraphQL | 1 petición, 415 bytes de respuesta, 242 bytes de petición | ídem |
-| p50 / p95 en proceso en ms, REST frente a GraphQL: mediana (IQR) de 5 ejecuciones de 200 pantallas secuenciales, sin red | 9,2 (IQR 0,3) / 16,1 (IQR 1,6) frente a 7,2 (IQR 0,4) / 13,5 (IQR 2,7) | ídem; no es una cifra de carga |
+| p50 / p95 en proceso en ms, REST frente a GraphQL: mediana (IQR) de 5 ejecuciones de 200 pantallas secuenciales, sin red | 8,9 (IQR 0,5) / 12,6 (IQR 3,2) frente a 6,8 (IQR 0,3) / 10,3 (IQR 0,4) | ídem; no es una cifra de carga |
 | Sentencias SQL de datos: detalle de entrega / página de jam con N entregas | 4 / 6 para N = 2 y 8 | `test/graphql-on-sql.test.ts` |
-| Cobertura de líneas: dominio / aplicación / todo el lado hexagonal | — / — / — | `metrics/l13-comparison.json` `coverage` |
-| Puntuación de mutación del dominio (StrykerJS) | 78,80 % (654 detectados, 136 supervivientes, 40 sin cobertura) | `metrics/l13-comparison.json` `mutation` |
+| Cobertura de líneas: dominio / aplicación / todo el lado hexagonal | 100,00 % / 91,67 % / 93,65 % | `metrics/l13-comparison.json` `coverage` |
+| Puntuación de mutación del dominio (StrykerJS) | 93,44 % (784 detectados, 54 supervivientes, 1 sin cobertura) | `metrics/l13-comparison.json` `mutation` |
 | CloudEvents validados en la suite completa | 473 por implementación, 14 de 14 tipos, 0 inválidos | `metrics/kata-metrics.json` `r2.conformance` |
 
-<sub>Generado a partir de los archivos de métricas medidos en el commit `97582e6` (2026-11-21T08:07:07Z).</sub>
+<sub>Generado a partir de los archivos de métricas medidos en el commit `73c0465` (2026-11-21T08:34:55Z).</sub>
 
 <!-- readme-tables:other:end -->
 
