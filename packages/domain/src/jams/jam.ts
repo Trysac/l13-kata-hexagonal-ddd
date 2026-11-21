@@ -12,6 +12,14 @@ export interface Criterion {
   readonly weight: number;
 }
 
+/** CS1: the reserved criterion rated only on submissions that declare AI use. */
+export const AI_USAGE_KEY = "ai-usage";
+
+export interface AiUsageCriterion {
+  readonly enabled: boolean;
+  readonly weight: number;
+}
+
 export interface Schedule {
   readonly startsAt: Temporal.Instant;
   readonly submissionDeadline: Temporal.Instant;
@@ -32,6 +40,7 @@ export interface JamState {
   minRatings: number;
   judgeWeight: number;
   criteria: Criterion[];
+  aiUsageCriterion: AiUsageCriterion | null;
   schedule: Schedule;
   lastTransitionAt: Temporal.Instant | null;
   createdAt: Temporal.Instant;
@@ -55,6 +64,7 @@ export interface NewJam {
   minRatings?: number;
   judgeWeight?: number;
   criteria: Criterion[];
+  aiUsageCriterion?: AiUsageCriterion;
   schedule: Schedule;
 }
 
@@ -97,6 +107,8 @@ export class Jam extends AggregateRoot {
           `duplicate criterion key ${c.key}`,
           `/criteria/${i}/key`,
         );
+      if (c.key === AI_USAGE_KEY)
+        throw new DomainError("reserved-criterion-key", "use aiUsageCriterion to add ai-usage");
       keys.add(c.key);
     });
     const grace = input.graceMinutes ?? 30;
@@ -128,7 +140,13 @@ export class Jam extends AggregateRoot {
       graceMinutes: grace,
       minRatings: input.minRatings ?? 3,
       judgeWeight: input.judgeWeight ?? 2,
-      criteria: input.criteria.map((c) => ({ ...c })),
+      criteria: [
+        ...input.criteria.map((c) => ({ ...c })),
+        ...(input.aiUsageCriterion?.enabled
+          ? [{ key: AI_USAGE_KEY, name: "AI usage", weight: input.aiUsageCriterion.weight }]
+          : []),
+      ],
+      aiUsageCriterion: input.aiUsageCriterion ? { ...input.aiUsageCriterion } : null,
       schedule: input.schedule,
       lastTransitionAt: null,
       createdAt: now,
@@ -286,9 +304,9 @@ export class Jam extends AggregateRoot {
     return role === "judge" ? this.s.judgeWeight : 1;
   }
 
-  /** I6: the scores must cover exactly the jam's criteria. */
-  expectedCriteria(): string[] {
-    return this.s.criteria.map((c) => c.key);
+  /** I6: the scores must cover exactly the jam's criteria; CS1: ai-usage only when AI was used. */
+  expectedCriteria(usedAi: boolean): string[] {
+    return this.s.criteria.map((c) => c.key).filter((k) => k !== AI_USAGE_KEY || usedAi);
   }
 
   get isPublished(): boolean {

@@ -137,4 +137,8 @@ export class Submission extends AggregateRoot {
   get id() {
     return this.s.id;
   }
+  /** CS1: whether the team declared AI use (decides if ai-usage is rated). */
+  get usedAi(): boolean {
+    return this.s.aiDeclaration.used;
+  }
 }

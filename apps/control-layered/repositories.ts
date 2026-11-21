@@ -24,6 +24,8 @@ export interface JamRow {
   grace_minutes: number;
   min_ratings: number;
   judge_weight: number;
+  ai_usage_enabled: boolean | null;
+  ai_usage_weight: number | null;
   starts_at: Date;
   submission_deadline: Date;
   judging_ends_at: Date;
@@ -68,6 +70,8 @@ const jamColumns = [
   "grace_minutes",
   "min_ratings",
   "judge_weight",
+  "ai_usage_enabled",
+  "ai_usage_weight",
   "starts_at",
   "submission_deadline",
   "judging_ends_at",

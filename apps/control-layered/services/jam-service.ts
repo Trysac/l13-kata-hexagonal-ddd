@@ -15,6 +15,9 @@ export const PHASES = [
   "archived",
 ] as const;
 export type Phase = (typeof PHASES)[number];
+/** CS1: the reserved criterion rated only on submissions that declare AI use. */
+export const AI_USAGE_KEY = "ai-usage";
+
 export const phaseIndex = (p: string) => PHASES.indexOf(p as Phase);
 
 export interface CreateJamInput {
@@ -28,6 +31,7 @@ export interface CreateJamInput {
   minRatings?: number;
   judgeWeight?: number;
   criteria: { key: string; name: string; weight: number }[];
+  aiUsageCriterion?: { enabled: boolean; weight: number };
   schedule: { startsAt: string; submissionDeadline: string; judgingEndsAt: string };
 }
 
@@ -47,6 +51,9 @@ export async function jamView(tx: Tx, jam: JamRow, viewer: UserRow | null) {
     minRatings: jam.min_ratings,
     judgeWeight: jam.judge_weight,
     criteria: await jams.criteria(tx, jam.id),
+    ...(jam.ai_usage_enabled !== null && jam.ai_usage_weight !== null
+      ? { aiUsageCriterion: { enabled: jam.ai_usage_enabled, weight: jam.ai_usage_weight } }
+      : {}),
     schedule: {
       startsAt: iso(fromDate(jam.starts_at)),
       submissionDeadline: iso(fromDate(jam.submission_deadline)),
@@ -71,6 +78,8 @@ export async function createJam(
   const seen = new Set<string>();
   b.criteria.forEach((c, i) => {
     if (seen.has(c.key)) throw invalid(`/criteria/${i}/key`, `duplicate criterion key ${c.key}`);
+    if (c.key === AI_USAGE_KEY)
+      throw new Problem(422, "reserved-criterion-key", "use aiUsageCriterion to add ai-usage");
     seen.add(c.key);
   });
   const instant = (field: keyof CreateJamInput["schedule"]) => {
@@ -105,13 +114,19 @@ export async function createJam(
     grace_minutes: grace,
     min_ratings: b.minRatings ?? 3,
     judge_weight: b.judgeWeight ?? 2,
+    ai_usage_enabled: b.aiUsageCriterion?.enabled ?? null,
+    ai_usage_weight: b.aiUsageCriterion?.weight ?? null,
     starts_at: toDate(startsAt),
     submission_deadline: toDate(deadline),
     judging_ends_at: toDate(judgingEndsAt),
     created_at: toDate(now),
   };
   await jams.insert(tx, row);
-  await jams.insertCriteria(tx, row.id, b.criteria);
+  const ai = b.aiUsageCriterion?.enabled ? b.aiUsageCriterion : null;
+  await jams.insertCriteria(tx, row.id, [
+    ...b.criteria,
+    ...(ai ? [{ key: AI_USAGE_KEY, name: "AI usage", weight: ai.weight }] : []),
+  ]);
   const jam = await jams.byId(tx, row.id);
   const view = await jamView(tx, jam, actor);
   await emit(

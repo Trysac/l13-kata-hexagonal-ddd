@@ -39,6 +39,44 @@ export function portContract(name: string, make: () => Promise<Store>): void {
       });
     });
 
+    it("jams: round trip of the AI usage criterion (CS1)", async () => {
+      const s = await make();
+      await s.run({}, async (r) => {
+        await r.users.add(newUser("o1", "olga", "organizer"));
+        await r.jams.save(
+          Jam.schedule(
+            "j-on",
+            "o1",
+            { ...newJam("jam-on"), aiUsageCriterion: { enabled: true, weight: 3 } },
+            T0,
+          ),
+        );
+        await r.jams.save(
+          Jam.schedule(
+            "j-off",
+            "o1",
+            { ...newJam("jam-off"), aiUsageCriterion: { enabled: false, weight: 4 } },
+            T0,
+          ),
+        );
+        await r.jams.save(Jam.schedule("j-none", "o1", newJam("jam-none"), T0));
+      });
+      await s.run({}, async (r) => {
+        const on = (await r.jams.bySlug("jam-on"))!;
+        expect(on.state.aiUsageCriterion).toEqual({ enabled: true, weight: 3 });
+        expect(on.state.criteria.map((c) => [c.key, c.weight])).toEqual([
+          ["fun", 2],
+          ["art", 1],
+          ["ai-usage", 3],
+        ]);
+        expect((await r.jams.bySlug("jam-off"))!.state.aiUsageCriterion).toEqual({
+          enabled: false,
+          weight: 4,
+        });
+        expect((await r.jams.bySlug("jam-none"))!.state.aiUsageCriterion).toBeNull();
+      });
+    });
+
     it("users and teams: batch reads skip unknown ids and accept an empty list", async () => {
       const s = await make();
       await s.run({}, async (r) => {

@@ -12,7 +12,7 @@ import {
   type UserRow,
 } from "../repositories.ts";
 import { emit, type RequestContext, type Services } from "./context.ts";
-import { loadJamById, phaseIndex } from "./jam-service.ts";
+import { AI_USAGE_KEY, loadJamById, phaseIndex } from "./jam-service.ts";
 
 async function loadSubmission(s: Services, tx: Tx, rc: RequestContext, id: string) {
   const sub = await submissions.byId(tx, id);
@@ -59,7 +59,10 @@ export async function putRating(
       "the rater declared a conflict with this submission",
     );
   }
-  const expected = (await jams.criteria(tx, jam.id)).map((c) => c.key).sort();
+  const expected = (await jams.criteria(tx, jam.id))
+    .map((c) => c.key)
+    .filter((k) => k !== AI_USAGE_KEY || sub.ai_used)
+    .sort();
   if (expected.join(",") !== Object.keys(scores).sort().join(",")) {
     throw new Problem(422, "criteria-mismatch", `expected scores for: ${expected.join(", ")}`);
   }

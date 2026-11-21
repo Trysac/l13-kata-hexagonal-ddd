@@ -39,8 +39,8 @@ function assertCanRate(ctx: RatingContext): void {
     );
 }
 
-function assertScores(jam: Jam, scores: Scores): void {
-  const expected = jam.expectedCriteria().sort();
+function assertScores(ctx: RatingContext, scores: Scores): void {
+  const expected = ctx.jam.expectedCriteria(ctx.submission.usedAi).sort();
   const got = Object.keys(scores).sort();
   if (expected.join(",") !== got.join(","))
     throw new DomainError("criteria-mismatch", `expected scores for: ${expected.join(", ")}`);
@@ -64,7 +64,7 @@ export class Ballot extends AggregateRoot {
 
   static cast(ctx: RatingContext, scores: Scores, now: Temporal.Instant): Ballot {
     assertCanRate(ctx);
-    assertScores(ctx.jam, scores);
+    assertScores(ctx, scores);
     const b = new Ballot({
       submissionId: ctx.submission.id,
       raterId: ctx.rater.id,
@@ -81,7 +81,7 @@ export class Ballot extends AggregateRoot {
 
   replace(ctx: RatingContext, scores: Scores, now: Temporal.Instant): void {
     assertCanRate(ctx);
-    assertScores(ctx.jam, scores);
+    assertScores(ctx, scores);
     Object.assign(this.s, {
       scores: { ...scores },
       weight: ctx.jam.raterWeight(ctx.rater.role),

@@ -23,6 +23,7 @@ export type RuleCode =
   | "conflict-of-interest"
   | "conflict-already-declared"
   | "criteria-mismatch"
+  | "reserved-criterion-key"
   | "concurrent-modification";
 
 /** A business rule was violated. Adapters translate the code into their protocol. */
