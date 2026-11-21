@@ -32,7 +32,11 @@ export async function createControl(opts: {
     testMode: opts.testMode,
     clock,
     changeScenarios: appliedChangeScenarios(),
-    findActiveUser: async (id) => (await users.byId(s.db, id)) ?? null,
+    // CS5: a deleted profile no longer authenticates
+    findActiveUser: async (id) => {
+      const u = await users.byId(s.db, id);
+      return u && !u.deleted ? u : null;
+    },
     idempotency: () => store,
     reset: () => database.reset(),
     events: (after) => events(s, after),

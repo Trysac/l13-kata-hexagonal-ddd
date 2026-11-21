@@ -1,7 +1,7 @@
 // Contract suite of the driven ports (L13 sheet §5): the same assertions run against every adapter
 // (memory and SQL on PGlite here; SQL on PostgreSQL in the Docker phase).
 import { describe, expect, it } from "vitest";
-import { newUser } from "#domain/identity/user.ts";
+import { deleteProfile, newUser } from "#domain/identity/user.ts";
 import { Jam, type NewJam } from "#domain/jams/jam.ts";
 import { Team } from "#domain/teams/team.ts";
 import { Submission } from "#domain/submissions/submission.ts";
@@ -12,6 +12,9 @@ import { DomainError } from "#domain/shared/domain.ts";
 import type { EventLog, UnitOfWork } from "#application/ports.ts";
 
 export type Store = UnitOfWork & EventLog;
+
+/** Every stored row or object of the adapter as text, to prove what is really kept (CS5). */
+export type Dump = (store: Store) => Promise<string>;
 
 const T0 = Temporal.Instant.from("2027-03-01T12:00:00Z");
 const at = (h: number) => T0.add({ hours: h });
@@ -28,7 +31,7 @@ const newJam = (slug: string): NewJam => ({
   schedule: { startsAt: at(24), submissionDeadline: at(72), judgingEndsAt: at(168) },
 });
 
-export function portContract(name: string, make: () => Promise<Store>): void {
+export function portContract(name: string, make: () => Promise<Store>, dump: Dump): void {
   describe(`ports contract — ${name}`, () => {
     it("users: add, find by id and by handle", async () => {
       const s = await make();
@@ -39,6 +42,7 @@ export function portContract(name: string, make: () => Promise<Store>): void {
           handle: "ana",
           role: "participant",
           judgeType: null,
+          deleted: false,
         });
         expect((await r.users.byHandle("ana"))?.id).toBe("u1");
         expect(await r.users.byHandle("nobody")).toBeNull();
@@ -389,6 +393,65 @@ export function portContract(name: string, make: () => Promise<Store>): void {
         });
         expect(await r.webhooks.ofJam("nobody")).toEqual([]);
       });
+    });
+
+    it("users: a deleted participant is pseudonymized and forgotten by open teams (CS5, I9)", async () => {
+      const s = await make();
+      const ana = newUser("p1", "erased-ana", "participant");
+      const ben = newUser("p2", "ben", "participant");
+      const digest = "9f86d081".repeat(8);
+      await s.run({}, async (r) => {
+        await r.users.add(newUser("o1", "olga", "organizer"));
+        await r.users.add(ana);
+        await r.users.add(ben);
+        const open = Jam.schedule("j1", "o1", newJam("jam-open"), T0);
+        open.advance("o1", "registration", at(1));
+        await r.jams.save(open);
+        const closed = Jam.schedule("j2", "o1", newJam("jam-closed"), T0);
+        closed.advance("o1", "registration", at(1));
+        const kept = Team.form("t2", closed, ana, "Owls", at(2));
+        closed.refresh(at(80));
+        closed.advance("o1", "judging", at(80));
+        await r.jams.save(closed);
+        await r.teams.save(kept);
+        const team = Team.form("t1", open, ana, "Foxes", at(2));
+        team.join(open, ben, ben, at(3));
+        await r.teams.save(team);
+      });
+      expect((await dump(s)).includes("erased-ana")).toBe(true);
+      await s.run({}, async (r) => {
+        const { user, event } = deleteProfile(ana, ana, digest, at(81));
+        const teams = await r.teams.ofParticipant("p1");
+        expect(teams.map((t) => t.id)).toEqual(["t2", "t1"]);
+        for (const team of teams) {
+          team.forgetDeleted(await r.jams.byId(team.state.jamId), "p1", at(81));
+          await r.teams.save(team);
+        }
+        await r.users.erase(user, event);
+      });
+      await s.run({}, async (r) => {
+        expect(await r.users.byId("p1")).toEqual({
+          id: "p1",
+          handle: "deleted-9f86d081",
+          role: "participant",
+          judgeType: null,
+          deleted: true,
+        });
+        expect(await r.users.byHandle("erased-ana")).toBeNull();
+        expect((await r.teams.ofParticipant("p1")).map((t) => t.id)).toEqual(["t2"]);
+        const open = (await r.teams.byId("t1"))!;
+        expect(open.state.members.map((m) => m.participantId)).toEqual(["p2"]);
+        expect(open.state.captainId).toBe("p2");
+        expect(open.wasEverMember("p1")).toBe(false);
+        expect((await r.teams.byId("t2"))!.isMember("p1")).toBe(true);
+      });
+      const types = (await s.after(0)).map((e) => e.event.type);
+      expect(types.slice(-2)).toEqual([
+        "dev.katajam.teams.MemberLeft.v1",
+        "dev.katajam.teams.ParticipantDeleted.v1",
+      ]);
+      // the original handle is gone from every stored row (users, memberships, outbox ...)
+      expect((await dump(s)).includes("erased-ana")).toBe(false);
     });
 
     it("event log: undispatched events are handed over once, in order", async () => {

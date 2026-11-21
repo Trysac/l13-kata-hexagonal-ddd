@@ -37,7 +37,13 @@ import {
   putSubmission,
   type PutSubmissionInput,
 } from "./services/submission-service.ts";
-import { addMember, createTeam, removeMember, teamView } from "./services/team-service.ts";
+import {
+  addMember,
+  createTeam,
+  deleteParticipant,
+  removeMember,
+  teamView,
+} from "./services/team-service.ts";
 import { createWebhook, type CreateWebhookInput } from "./services/webhook-service.ts";
 
 const userView = (u: UserRow) => ({
@@ -45,7 +51,7 @@ const userView = (u: UserRow) => ({
   handle: u.handle,
   role: u.role,
   judgeType: u.judge_type,
-  deleted: false,
+  deleted: u.deleted,
 });
 
 export function registerRoutes(s: Services, c: Chassis<UserRow>): void {
@@ -66,6 +72,9 @@ export function registerRoutes(s: Services, c: Chassis<UserRow>): void {
       // CS2: judgeType applies only to judges (default staff)
       if (b.judgeType && b.role !== "judge")
         throw invalid("/judgeType", "judgeType applies only to judges");
+      // CS5: deleted-* handles are reserved for pseudonyms
+      if (b.handle.startsWith("deleted-"))
+        throw invalid("/handle", "handles starting with deleted- are reserved for pseudonyms");
       const user = await tx(async (t) => {
         const existing = await users.byHandle(t, b.handle);
         if (existing) {
@@ -86,6 +95,7 @@ export function registerRoutes(s: Services, c: Chassis<UserRow>): void {
           handle: b.handle,
           role: b.role,
           judge_type: b.role === "judge" ? (b.judgeType ?? "staff") : null,
+          deleted: false,
         };
         await users.insert(t, u);
         return u;
@@ -349,6 +359,12 @@ export function registerRoutes(s: Services, c: Chassis<UserRow>): void {
     const u = await users.byId(s.db, ctx.params.participantId!);
     if (!u) throw new Problem(404, "not-found", "participant not found");
     return { status: 200, body: userView(u) };
+  });
+  c.route("DELETE", "/api/v1/participants/:participantId", { auth: true }, async (ctx) => {
+    await tx((t) =>
+      deleteParticipant(s, t, rc(ctx.traceparent), me(ctx.user), ctx.params.participantId!),
+    );
+    return { status: 204 };
   });
 }
 

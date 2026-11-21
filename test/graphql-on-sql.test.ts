@@ -2,6 +2,7 @@
 // at the composition level): N+1 budget (SQL statements per
 // operation), depth and cost rejection, introspection off outside test mode, and the same
 // authorization and error codes as REST.
+import { createHash } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { openPGlite, type Database } from "#shared/db.ts";
 import { DEFAULT_TEST_CLOCK, TestableClock } from "#shared/time.ts";
@@ -85,6 +86,7 @@ beforeAll(async () => {
     clock,
     ids: { next: (prefix) => `${prefix}_${(++n).toString().padStart(6, "0")}` },
     secrets: { generate: () => "s".repeat(32) },
+    hasher: { sha256Hex: (text) => createHash("sha256").update(text).digest("hex") },
     cover: () => null,
   });
   yoga = buildYoga(uc, { testMode: true });

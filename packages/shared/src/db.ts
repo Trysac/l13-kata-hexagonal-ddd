@@ -15,6 +15,8 @@ export interface UsersTable {
   handle: string;
   role: "organizer" | "participant" | "judge";
   judge_type: "staff" | "guest" | null;
+  /** CS5 */
+  deleted: Generated<boolean>;
 }
 export interface JamsTable {
   id: string;

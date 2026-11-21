@@ -1,6 +1,7 @@
 // CS3 use cases on the memory store: the subscription is the organizer's (role gate in the
 // permission table, ownership in the aggregate), the secret is generated when absent, and the
 // targets of an event are the subscriptions of its jam that list its type.
+import { createHash } from "node:crypto";
 import { beforeEach, describe, expect, it } from "vitest";
 import { MemoryStore } from "#adapters/memory/memory-store.ts";
 import type { User } from "#domain/identity/user.ts";
@@ -35,6 +36,7 @@ beforeEach(async () => {
     clock: { now: () => T0 },
     ids: { next: (prefix) => `${prefix}_${++n}` },
     secrets: { generate: () => "g".repeat(64) },
+    hasher: { sha256Hex: (text) => createHash("sha256").update(text).digest("hex") },
     cover: () => null,
   });
   olga = await uc.demoUser({}, "organizer", "olga");
