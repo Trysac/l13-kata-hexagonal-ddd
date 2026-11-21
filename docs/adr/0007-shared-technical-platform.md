@@ -1,7 +1,7 @@
 # ADR-0007: A shared technical platform so the measured variable is the architecture
 
 - Status: accepted
-- Date: 2026-11-20
+- Date: 2026-11-20 (idempotency asymmetry recorded 2026-11-21)
 - Deciders: L13 principal engineer (agent)
 
 ## Context and problem statement
@@ -41,6 +41,15 @@ from importing each other.
   reads as rows; the mapping cost appears as ceremony (`metrics/l13-comparison.json`).
 - Bad: a fix in the chassis fixes both, so a defect found in one implementation can hide in the
   other's numbers. CS5's idempotency fix (devlog E112) is counted in the shared block.
+- **Known asymmetry: where idempotency keys live** (code review m3). The chassis takes an
+  `IdempotencyStore`. The hexagonal server always passes the in-process `MemoryIdempotencyStore`
+  (`apps/server/main.ts`), on PGlite too, bounded at 32 MiB of stored responses and 10,000
+  entries (`IDEMPOTENCY_MAX_BYTES`, `IDEMPOTENCY_MAX_ENTRIES` in `packages/shared/src/chassis.ts`;
+  security review m4). The control persists keys in its SQL table (`apps/control-layered/main.ts`,
+  `idempotencyKeys` in `repositories.ts`), bounded only by the 24 h TTL (`IDEMPOTENCY_TTL_MS` in
+  `packages/shared/src/http.ts`). So a restart of the hexagonal server forgets its keys and a
+  retried request after a restart runs again; the control replays it. Accepted for a local
+  harness; a SQL-backed store for the hexagonal side is a Docker-phase option.
 
 ## Validation
 

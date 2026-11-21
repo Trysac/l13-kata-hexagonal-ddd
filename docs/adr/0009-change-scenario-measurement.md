@@ -1,7 +1,7 @@
 # ADR-0009: Measure each change scenario from one diff applied to both implementations
 
 - Status: accepted
-- Date: 2026-11-21
+- Date: 2026-11-21 (review findings m2 and M4 recorded the same day)
 - Deciders: L13 principal engineer (agent)
 
 ## Context and problem statement
@@ -42,6 +42,18 @@ its tokens, tool calls and minutes are recorded in each file's `notes` and in th
 - Bad: "tests broken" is self-reported by the writer, not re-derived by a script.
 - The control's notifications context was first mis-mapped and fixed in `fix/cs-measure-contexts`
   before CS4.
+- **Context attribution is asymmetric** (architecture review m2). On the control only
+  `services/*.ts` map to a context; `routes.ts` and `repositories.ts` add none. CS2 put its
+  judge-type rule in `routes.ts` (devlog journal, CS2), so that rule adds no context to the
+  control's count (`metrics/cs/cs2.json`: control `evaluation, jams`; hexagonal
+  `evaluation, identity, jams`). Read "contexts touched" as a lower bound for the control.
+- **What the scenarios measure** (architecture review M4). CS1-CS5 are all business-rule
+  changes. The benefit the hexagonal side claims for delivery and persistence changes (a new
+  primary adapter, a new store) is shown on the hexagonal side only: GraphQL changed 0 domain files
+  (ADR-0005), the browser demo changed none of domain, application, rest, sql or memory
+  (ADR-0006). It is **not measured against the control**, which has no second adapter or store.
+  Follow-up: apply one delivery or persistence change to both implementations and measure it
+  with the same script.
 
 ## Validation
 

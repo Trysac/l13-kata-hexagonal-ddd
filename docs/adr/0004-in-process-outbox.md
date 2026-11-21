@@ -1,7 +1,7 @@
 # ADR-0004: Domain events through an in-process transactional outbox
 
 - Status: accepted
-- Date: 2026-11-20 (CS3 and CS5 consequences added 2026-11-21)
+- Date: 2026-11-20 (CS3 and CS5 consequences added 2026-11-21; review fixes recorded 2026-11-21)
 - Deciders: L13 principal engineer (agent)
 
 ## Context and problem statement
@@ -36,24 +36,39 @@ Option 2.
 - `adapters/notifications/dispatcher.ts` runs after each response, serialized, and hands each
   undispatched event to the notifiers in order before marking it. With PostgreSQL several
   instances may dispatch; `SKIP LOCKED` is added in the Docker phase.
+- **A failing notifier does not stop the dispatcher.** A run that fails stops before marking its
+  event, so the event stays undispatched and the next dispatch retries it (at least once); the
+  chain continues from a settled promise, so one rejected run never rejects the later ones
+  (code review M1, security review n2; `adapters/notifications/test/dispatcher.test.ts`).
+- **Notifier order** in `apps/server/main.ts`: the cache pseudonymizer (CS5) first, then the
+  e-mail log, then webhooks, so an erasure is never queued behind a slow webhook target
+  (security review m1).
 
 ## Consequences
 
-- Good: both implementations emit the same 473 CloudEvents over the full suite, 14 of 14 types,
-  0 invalid (`reports/*/conformance-summary.json`).
+- Good: both implementations emit the same number and types of CloudEvents over the full suite
+  (473 events, 14 of 14 types, 0 invalid; `reports/*/conformance-summary.json`). Only counts and
+  types were compared, not the events one by one.
 - **CS3 webhooks** reuse the dispatcher: a `WebhookNotifier` is one more notifier. Retry policy:
-  500 ms, 1 s, 2 s (4 attempts), then the delivery is dropped. In the hexagonal kata the retries run
-  in process, so one dead endpoint can delay the dispatcher by about 3.5 s per event. The control
-  persists its deliveries in the event transaction and retries them, but only when a later
-  response triggers the delivery loop. Neither has a dead-letter store. Revisit with a job queue
-  in the Docker phase.
+  500 ms, 1 s, 2 s (4 attempts, 5 s timeout each), then the delivery is dropped. Redirects are not
+  followed in either implementation (`redirect: "manual"`; a 3xx is a failed attempt; security
+  review m3). In the hexagonal kata the `WebhookNotifier` only enqueues: deliveries run **off the
+  dispatcher chain** in an in-process queue with at most 4 in flight and 1,000 waiting; beyond
+  that a new delivery is dropped and counted (`dropped`), so a dead or slow endpoint no longer
+  delays the next event or notifier (`adapters/notifications/webhook.ts`, `webhook.test.ts`). The
+  control persists its deliveries in the event transaction and retries them, but only when a
+  later response triggers the delivery loop. Neither has a dead-letter store, and the hexagonal
+  queue is lost on restart. Revisit with a job queue in the Docker phase.
 - **CS5 erasure:** the idempotency cache is a projection that holds response bodies. Under I9 it
   must be pseudonymized too, so a cache pseudonymizer is one more notifier on
   `ParticipantDeleted`, and entries that hand out a token for the deleted user are forgotten. The
-  independent verifier found this gap (devlog E112), in both implementations.
+  independent verifier found this gap (devlog E112), in both implementations. The pseudonymizer
+  runs first among the notifiers; GraphQL reads are not stored under a key at all (ADR-0005).
 - Bad: the dispatcher shares the process with requests; a slow notifier slows the next response.
+  Webhooks no longer do (they run off the chain), but a full webhook queue drops deliveries
+  silently apart from the counter.
 
 ## Validation
 
 `make ci` (acceptance suite validates every emitted event; `adapters/notifications/test`,
-`test/cs5-idempotency-cache.test.ts`).
+`test/cs5-idempotency-cache.test.ts`, `test/core-review-fixes.test.ts` "sec-m1" and "sec-m3").
