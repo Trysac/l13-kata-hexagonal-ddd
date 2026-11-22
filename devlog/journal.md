@@ -145,3 +145,4 @@
 ## 2026-11-22
 
 - v1.0.1: browser demo (`make demo`, apps/browser-demo/dist) deployed to Cloudflare Pages at https://kata-hexagonal-ddd.josemiguelgomez.dev; checked HTTP 200 on the domain, the service worker replays the seed and the page renders the jam, no console errors.
+- v1.0.2: Cloudflare Web Analytics enabled (cookieless, Miguel's decision). `apps/browser-demo/public/_headers` allows the injected beacon (`script-src https://static.cloudflareinsights.com`) and its reports (`connect-src https://cloudflareinsights.com`), pinned in `headers.test.ts`; `make ci` green, `make demo` rebuilt and redeployed.

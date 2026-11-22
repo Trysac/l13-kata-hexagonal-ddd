@@ -1,9 +1,10 @@
 # Cloudflare Pages response headers for the static demo (copied to dist/ by vite.config.ts).
 # The page loads only its own module script, stylesheet and service worker; covers are SVG data
 # URLs in <img>; the API is answered by the service worker on the same origin. No inline script
-# or style, no eval (adapters/sw validates bodies without Ajv for that reason).
+# or style, no eval (adapters/sw validates bodies without Ajv for that reason). The only other origins
+# are Cloudflare Web Analytics (cookieless): the beacon script Pages injects and its report endpoint.
 /*
-  Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; worker-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; object-src 'none'
+  Content-Security-Policy: default-src 'none'; script-src 'self' https://static.cloudflareinsights.com; style-src 'self'; img-src 'self' data:; connect-src 'self' https://cloudflareinsights.com; worker-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; object-src 'none'
   X-Content-Type-Options: nosniff
   Referrer-Policy: no-referrer
   Permissions-Policy: accelerometer=(), camera=(), geolocation=(), gyroscope=(), magnetometer=(), microphone=(), payment=(), usb=()

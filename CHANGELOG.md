@@ -3,6 +3,11 @@
 All notable changes to this kata. Versions follow semver; the KataJam contract it implements is
 pinned in `kata.config.json` (`spec-v1.0.0`).
 
+## [1.0.2] — 2026-11-22
+
+### Fixed
+- The demo's Content-Security-Policy (`apps/browser-demo/public/_headers`) allows Cloudflare Web Analytics, the cookieless beacon that Cloudflare Pages injects into every page: `script-src` adds `https://static.cloudflareinsights.com` and `connect-src` adds `https://cloudflareinsights.com`. Nothing else is loosened; `apps/browser-demo/test/headers.test.ts` pins both hosts.
+
 ## [1.0.1] — 2026-11-22
 
 ### Added

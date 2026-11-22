@@ -29,10 +29,10 @@ describe("n6: security headers of the static demo", () => {
     );
     expect(csp).toEqual({
       "default-src": "'none'",
-      "script-src": "'self'",
+      "script-src": "'self' https://static.cloudflareinsights.com",
       "style-src": "'self'",
       "img-src": "'self' data:",
-      "connect-src": "'self'",
+      "connect-src": "'self' https://cloudflareinsights.com",
       "worker-src": "'self'",
       "manifest-src": "'self'",
       "base-uri": "'none'",

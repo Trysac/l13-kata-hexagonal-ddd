@@ -1,6 +1,6 @@
 # Kata hexagonal + DDD — state
 
-Last update: 2026-11-22 (v1.0.1: browser demo live at https://kata-hexagonal-ddd.josemiguelgomez.dev)
+Last update: 2026-11-22 (v1.0.2: demo CSP allows Cloudflare Web Analytics; v1.0.1: browser demo live at https://kata-hexagonal-ddd.josemiguelgomez.dev)
 Phase: F6 — Released v1.0.0; publication and the Docker phase wait on Miguel
 
 ## Waiting on Miguel
