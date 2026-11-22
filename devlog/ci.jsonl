@@ -38,3 +38,5 @@
 {"schema":"devlog.v1","type":"ci","at":"2026-11-21T11:04:20-05:00","branch":"fix/review-findings","sha":"a24fc93","target":"ci","conclusion":"success","minutes":1.8,"failed_step":null,"tests_total":425,"tests_failed":0}
 {"schema":"devlog.v1","type":"ci","at":"2026-11-21T11:07:29-05:00","branch":"main","sha":"62d6838","target":"ci","conclusion":"success","minutes":1.93,"failed_step":null,"tests_total":425,"tests_failed":0}
 {"schema":"devlog.v1","type":"ci","at":"2026-11-21T11:09:39-05:00","branch":"main","sha":"62d6838","target":"ci","conclusion":"success","minutes":1.94,"failed_step":null,"tests_total":425,"tests_failed":0}
+{"schema":"devlog.v1","type":"ci","at":"2026-11-22T02:07:36-05:00","branch":"main","sha":"dbf8928","target":"ci","conclusion":"success","minutes":1.52,"failed_step":null,"tests_total":425,"tests_failed":0}
+{"schema":"devlog.v1","type":"ci","at":"2026-11-22T02:09:00-05:00","branch":"main","sha":"dbf8928","target":"ci","conclusion":"success","minutes":1.37,"failed_step":null,"tests_total":425,"tests_failed":0}
