@@ -3,6 +3,12 @@
 All notable changes to this kata. Versions follow semver; the KataJam contract it implements is
 pinned in `kata.config.json` (`spec-v1.0.0`).
 
+## [1.0.1] — 2026-11-22
+
+### Added
+- Public browser demo on Cloudflare Pages: https://kata-hexagonal-ddd.josemiguelgomez.dev (`make demo` output; the service worker runs the core on the in-memory store, no server).
+- `portfolio.yaml` `links.demo` points to it.
+
 ## [1.0.0] — 2026-11-21
 
 ### Added

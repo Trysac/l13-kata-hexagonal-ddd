@@ -141,3 +141,7 @@
   contract case).
 - Two hung vitest processes block `coverage/` and therefore `make ci` until the owner stops them
   (E116).
+
+## 2026-11-22
+
+- v1.0.1: browser demo (`make demo`, apps/browser-demo/dist) deployed to Cloudflare Pages at https://kata-hexagonal-ddd.josemiguelgomez.dev; checked HTTP 200 on the domain, the service worker replays the seed and the page renders the jam, no console errors.

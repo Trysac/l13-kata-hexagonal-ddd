@@ -14,7 +14,7 @@ period: { start: "2026-11", end: null }
 role: Architect and sole engineer
 stack: [typescript, nodejs, fastify, graphql, kysely, postgresql, pglite, vitest, hurl]
 links:
-  demo: null
+  demo: https://kata-hexagonal-ddd.josemiguelgomez.dev
   video: null # stays null until program phase F7 produces the video
   caseStudy: hub
 problem: "Hexagonal and DDD are argued about without numbers. This kata builds the same KataJam contract twice, hexagonal + DDD and a layered control, and measures what five business changes cost each one."

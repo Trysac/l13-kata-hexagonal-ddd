@@ -1,6 +1,6 @@
 {
   "name": "l13-kata-hexagonal-ddd",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "private": true,
   "description": "KataJam as a hexagonal + tactical DDD modular monolith, measured against a layered control.",
   "license": "MIT",
