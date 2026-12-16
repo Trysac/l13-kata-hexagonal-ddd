@@ -14,6 +14,7 @@ period: { start: "2026-11", end: null }
 role: Architect and sole engineer
 stack: [typescript, nodejs, fastify, graphql, kysely, postgresql, pglite, vitest, hurl]
 links:
+  repo: https://github.com/Trysac/l13-kata-hexagonal-ddd
   demo: https://kata-hexagonal-ddd.josemiguelgomez.dev
   video: null # stays null until program phase F7 produces the video
   caseStudy: hub
@@ -24,9 +25,7 @@ outcomes:
   - "Zero dependency-rule violations under hexagonal and Clean rule sets; domain line coverage 98 %."
 evidence: []
 highlights: []
-# Private until Miguel decides (owner rule of 2026-11-21); a private entry carries no repo link.
-# Restore links.repo when the repository goes public.
-visibility: private
+visibility: public
 draft: true
 commercial:
   name: Kata hexagonal + DDD

@@ -1,6 +1,6 @@
 {
   "name": "l13-kata-hexagonal-ddd",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "private": true,
   "description": "KataJam as a hexagonal + tactical DDD modular monolith, measured against a layered control.",
   "license": "MIT",
@@ -45,7 +45,8 @@
   "pnpm": {
     "overrides": {
       "qs@<6.16.1": "6.16.1",
-      "@stryker-mutator/core>minimatch": "11.0.9"
+      "minimatch@<11.0.10": "11.0.10",
+      "cross-spawn@<7.1.1": "7.1.1"
     }
   }
 }

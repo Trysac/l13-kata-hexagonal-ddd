@@ -17,6 +17,15 @@ scenarios, change scenarios CS1-CS5) is vendored read-only from
 > (Intel Core Ultra 7 258V, 8 vCPU, 32 GB, shared with other work). They are single runs; no
 > variance is published yet.
 
+## How to verify
+
+```sh
+make setup       # pinned dependencies, vendored Hurl, pre-push hook
+make ci          # format, lint, types, dependency rules, tests + coverage, KataJam suite on both apps, gitleaks, audit, osv, semgrep
+```
+
+Closure notes: `docs/security-notes.md`. Evidence of each run: `devlog/ci.jsonl`.
+
 ## Browser demo
 
 The same domain and use cases run inside your browser tab: a service worker adapter

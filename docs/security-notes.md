@@ -1,0 +1,10 @@
+# Security notes (closure 2026-12-16)
+
+- **gitleaks** over the full history (53 commits at closure start): no leaks.
+- **pnpm audit** (`--audit-level high`) found one critical, two high and one low advisory in the dev-only
+  chain `@stryker-mutator/core` (`cross-spawn` 7.0.x, `minimatch` 11.0.9). Fixed with `pnpm.overrides`
+  (`cross-spawn@<7.1.1`, `minimatch@<11.0.10`); `pnpm audit` and osv-scanner now report no issues.
+- **osv-scanner** on `pnpm-lock.yaml`: no issues after the overrides.
+- **semgrep** (`p/typescript`, `p/nodejs`, `--error`) over `packages adapters apps scripts`: no findings.
+- **trivy**: not run (the Docker phase was not authorised in this closure).
+- **Git authorship**: all 53 commits are by the owner's current address.
