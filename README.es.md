@@ -28,8 +28,7 @@ no PGlite: [ADR-0006](docs/adr/0006-pglite-instead-of-docker-postgres.md).
 
 Para probarla en local: `make demo` y luego `make demo-serve`, abrir `http://127.0.0.1:21320/`,
 entrar como juez, abrir una entrega y votarla. Requiere Chrome/Edge 144+ o Firefox 139+
-(Temporal). Enlace público y GIF: pendientes del despliegue
-([lista para Miguel](docs/handoff/miguel-checklist.md)).
+(Temporal). Demo pública: <https://kata-hexagonal-ddd.josemiguelgomez.dev>.
 
 ## Cómo ejecutarlo
 

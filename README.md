@@ -35,7 +35,7 @@ replays in about 1.2 s. Why memory and not PGlite: [ADR-0006](docs/adr/0006-pgli
 
 Run it locally: `make demo` then `make demo-serve`, open `http://127.0.0.1:21320/`, sign in as a
 judge, open a submission and cast a rating. Requires Chrome/Edge 144+ or Firefox 139+ (Temporal).
-Public link and GIF: pending the deployment ([handoff checklist](docs/handoff/miguel-checklist.md)).
+Public demo: <https://kata-hexagonal-ddd.josemiguelgomez.dev>.
 
 ## Run it
 
