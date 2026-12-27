@@ -3,7 +3,7 @@
 All notable changes to this kata. Versions follow semver; the KataJam contract it implements is
 pinned in `kata.config.json` (`spec-v1.0.0`).
 
-## [1.1.0] — 2026-12-26
+## [1.1.0] — 2026-12-27
 
 ### Added
 - Docker phase D1-D3: PostgreSQL 17 (`STORE=postgres`, `DATABASE_URL`), compose file, port contract on Testcontainers, SMTP notifier (`SMTP_URL`) checked against Mailpit, HTTP traces over OTLP checked against Jaeger, and the `judging-rush` load runner (D4, not run at full size yet).
@@ -16,7 +16,7 @@ pinned in `kata.config.json` (`spec-v1.0.0`).
 
 ### Fixed
 - A mail server that is down no longer stops the other notifiers. Mail has its own bounded queue with retries, so webhooks and the CS5 cache erasure go on.
-- Simultaneous requests for one unique key (first vote, handle, slug, team name, membership, submission, conflict) no longer answer 500 in the hexagonal implementation: one wins, the others get 409 `concurrent-modification`.
+- Simultaneous requests for one unique key (first vote, handle, slug, team name, membership, submission, conflict) no longer answer 500 in either implementation: one wins, the others get a 409. A login that loses the race finds the user the other one created and answers 200.
 - Reads that arrive together when a scheduled transition is due all answer 200, and the transition and its results are published once. The control locks the jam row; the hexagonal core repeats a query that lost the race.
 - The servers survive a restart of PostgreSQL: a lost connection was an unhandled `error` event that ended the process.
 - Publishing results twice no longer raises a unique violation inside the unit of work (on PostgreSQL it aborted the whole transaction).

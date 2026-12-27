@@ -145,6 +145,98 @@ describe.each(apps)("$name on PostgreSQL 17", ({ name, entry, start }) => {
     expect(new Set(answers.map((a) => a.body.status))).toEqual(new Set(["final"]));
   });
 
+  it("12 simultaneous commands for one unique key: one wins and no request gets a 5xx", async () => {
+    await clock("2027-04-01T12:00:00Z");
+    const N = 12;
+    const send = async (method: string, path: string, body: object, token = "") => {
+      const res = await fetch(base + path, {
+        method,
+        headers: {
+          "content-type": "application/json",
+          ...(token ? { authorization: `Bearer ${token}` } : {}),
+        },
+        body: JSON.stringify(body),
+      });
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      return { status: res.status, body: (await res.json()) as any };
+    };
+    const login = (role: string, handle: string) =>
+      send("POST", "/api/v1/auth/demo-token", { role, handle });
+    const race = async (what: string, one: (i: number) => ReturnType<typeof send>) => {
+      const answers = await Promise.all(Array.from({ length: N }, (_, i) => one(i)));
+      const statuses = tally(answers.map((a) => a.status));
+      console.log(`${name} ${what}`, JSON.stringify(statuses));
+      expect(
+        Object.keys(statuses).filter((s) => Number(s) >= 500),
+        what,
+      ).toEqual([]);
+      return { answers, statuses };
+    };
+
+    const same = await race("one handle", () => login("organizer", "race-olga"));
+    expect(same.statuses).toEqual({ "200": N });
+    expect(new Set(same.answers.map((a) => a.body.user.id)).size).toBe(1);
+    const olga = same.answers[0]!.body.accessToken as string;
+
+    const jam = {
+      slug: "race-jam",
+      title: "Race jam",
+      theme: "Echoes",
+      timeZone: "UTC",
+      aiPolicy: "allowed",
+      criteria: [{ key: "fun", name: "Fun", weight: 1 }],
+      schedule: {
+        startsAt: "2027-04-02T12:00:00Z",
+        submissionDeadline: "2027-04-04T12:00:00Z",
+        judgingEndsAt: "2027-04-08T12:00:00Z",
+      },
+    };
+    const created = await race("one slug", () => send("POST", "/api/v1/jams", jam, olga));
+    expect(created.statuses).toEqual({ "201": 1, "409": N - 1 });
+    const opened = await send(
+      "POST",
+      "/api/v1/jams/race-jam/phase-transitions",
+      { to: "registration" },
+      olga,
+    );
+    expect(opened.status).toBeLessThan(300);
+
+    const players: string[] = [];
+    for (let i = 0; i <= N; i++)
+      players.push((await login("participant", `race-player-${i}`)).body.accessToken as string);
+    const teamsPath = "/api/v1/jams/race-jam/teams";
+    const named = await race("one team name", (i) =>
+      send("POST", teamsPath, { name: "Same name" }, players[i]),
+    );
+    expect(named.statuses).toEqual({ "201": 1, "409": N - 1 });
+    const joined = await race("one membership", (i) =>
+      send("POST", teamsPath, { name: `Team ${i}` }, players[N]),
+    );
+    expect(joined.statuses).toEqual({ "201": 1, "409": N - 1 });
+    const teamId = joined.answers.find((a) => a.status === 201)!.body.id as string;
+
+    await clock("2027-04-02T13:00:00Z");
+    const put = (i: number) =>
+      send(
+        "PUT",
+        `/api/v1/jams/race-jam/teams/${teamId}/submission`,
+        {
+          title: `Entry ${i}`,
+          buildUrl: "https://b.example.test",
+          sourceUrl: "https://c.example.test",
+        },
+        players[N],
+      );
+    const submitted = await race("one submission", put);
+    expect(submitted.statuses["201"]).toBe(1);
+    await race("one revision", put);
+    const submissionId = submitted.answers.find((a) => a.status === 201)!.body.id as string;
+    const declared = await race("one conflict", () =>
+      send("POST", "/api/v1/conflicts", { submissionId }, players[0]),
+    );
+    expect(declared.statuses).toEqual({ "201": 1, "409": N - 1 });
+  }, 60_000);
+
   it("the process survives a restart of PostgreSQL and answers again", async () => {
     const port = await freePort();
     const child: ChildProcess = spawn(process.execPath, [entry], {

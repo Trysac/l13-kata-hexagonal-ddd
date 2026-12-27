@@ -2,10 +2,19 @@
 // the transaction in. No ports, no mapping layer: rows are mapped where they are used.
 import { sql, type Kysely, type Transaction } from "kysely";
 import { issuesTokenFor, pseudonymizeBody, type StoredResponse } from "#shared/chassis.ts";
-import { IDEMPOTENCY_TTL_MS } from "#shared/http.ts";
+import { IDEMPOTENCY_TTL_MS, Problem } from "#shared/http.ts";
 import { json, type DB, type JamExtensionRow } from "#shared/db.ts";
 
 export type Tx = Kysely<DB> | Transaction<DB>;
+
+/**
+ * Runs an `on conflict do nothing` insert; no row inserted means a concurrent request stored the same
+ * unique key first, which is a 409 and not a failure of the server.
+ */
+async function unlessTaken(insert: Promise<{ numInsertedOrUpdatedRows?: bigint }>): Promise<void> {
+  if (!(await insert).numInsertedOrUpdatedRows)
+    throw new Problem(409, "concurrent-modification", "the same key was stored concurrently");
+}
 
 export interface UserRow {
   id: string;
@@ -59,7 +68,14 @@ export const users = {
       .select(["id", "handle", "role", "judge_type", "deleted"])
       .where("id", "=", id)
       .executeTakeFirst(),
-  insert: (tx: Tx, u: UserRow) => tx.insertInto("users").values(u).execute(),
+  insert: (tx: Tx, u: UserRow) =>
+    unlessTaken(
+      tx
+        .insertInto("users")
+        .values(u)
+        .onConflict((oc) => oc.doNothing())
+        .executeTakeFirst(),
+    ),
   setJudgeType: (tx: Tx, id: string, judgeType: "staff" | "guest") =>
     tx.updateTable("users").set({ judge_type: judgeType }).where("id", "=", id).execute(),
   /** CS5: the handle is overwritten by the pseudonym, freeing the original. */
@@ -136,10 +152,13 @@ export const jams = {
     return q.execute() as Promise<JamRow[]>;
   },
   insert: (tx: Tx, row: Omit<JamRow, "seq" | "last_transition_at" | "extensions">) =>
-    tx
-      .insertInto("jams")
-      .values({ ...row, last_transition_at: null })
-      .execute(),
+    unlessTaken(
+      tx
+        .insertInto("jams")
+        .values({ ...row, last_transition_at: null })
+        .onConflict((oc) => oc.doNothing())
+        .executeTakeFirst(),
+    ),
   setPhase: (tx: Tx, id: string, phase: string, at: Date) =>
     tx
       .updateTable("jams")
@@ -187,7 +206,14 @@ export const teams = {
   insert: (
     tx: Tx,
     t: { id: string; jam_id: string; name: string; captain_id: string; created_at: Date },
-  ) => tx.insertInto("teams").values(t).execute(),
+  ) =>
+    unlessTaken(
+      tx
+        .insertInto("teams")
+        .values(t)
+        .onConflict((oc) => oc.doNothing())
+        .executeTakeFirst(),
+    ),
   setCaptain: (tx: Tx, id: string, captainId: string | null) =>
     tx
       .updateTable("teams")
@@ -221,10 +247,13 @@ export const teams = {
       .where("participant_id", "=", participantId)
       .executeTakeFirst()) !== undefined,
   join: (tx: Tx, teamId: string, jamId: string, participantId: string, at: Date) =>
-    tx
-      .insertInto("memberships")
-      .values({ team_id: teamId, jam_id: jamId, participant_id: participantId, joined_at: at })
-      .execute(),
+    unlessTaken(
+      tx
+        .insertInto("memberships")
+        .values({ team_id: teamId, jam_id: jamId, participant_id: participantId, joined_at: at })
+        .onConflict((oc) => oc.doNothing())
+        .executeTakeFirst(),
+    ),
   leave: (tx: Tx, teamId: string, participantId: string) =>
     tx
       .updateTable("memberships")
@@ -307,25 +336,28 @@ export const submissions = {
       at: Date;
     },
   ) =>
-    tx
-      .insertInto("submissions")
-      .values({
-        id: s.id,
-        jam_id: s.jam_id,
-        team_id: s.team_id,
-        title: s.title,
-        description: s.description,
-        build_url: s.build_url,
-        source_url: s.source_url,
-        ai_used: s.ai_used,
-        ai_tools: json(s.ai_tools),
-        ai_notes: s.ai_notes,
-        version: 1,
-        late: s.late,
-        created_at: s.at,
-        updated_at: s.at,
-      })
-      .execute(),
+    unlessTaken(
+      tx
+        .insertInto("submissions")
+        .values({
+          id: s.id,
+          jam_id: s.jam_id,
+          team_id: s.team_id,
+          title: s.title,
+          description: s.description,
+          build_url: s.build_url,
+          source_url: s.source_url,
+          ai_used: s.ai_used,
+          ai_tools: json(s.ai_tools),
+          ai_notes: s.ai_notes,
+          version: 1,
+          late: s.late,
+          created_at: s.at,
+          updated_at: s.at,
+        })
+        .onConflict((oc) => oc.doNothing())
+        .executeTakeFirst(),
+    ),
   update: (
     tx: Tx,
     id: string,
@@ -368,7 +400,14 @@ export const submissions = {
       late: boolean;
       at: Date;
     },
-  ) => tx.insertInto("submission_revisions").values(r).execute(),
+  ) =>
+    unlessTaken(
+      tx
+        .insertInto("submission_revisions")
+        .values(r)
+        .onConflict((oc) => oc.doNothing())
+        .executeTakeFirst(),
+    ),
   stats: (tx: Tx) =>
     tx
       .selectFrom("submissions")
@@ -516,7 +555,14 @@ export const conflicts = {
       reason: string | null;
       created_at: Date;
     },
-  ) => tx.insertInto("conflicts").values(c).execute(),
+  ) =>
+    unlessTaken(
+      tx
+        .insertInto("conflicts")
+        .values(c)
+        .onConflict((oc) => oc.doNothing())
+        .executeTakeFirst(),
+    ),
   count: async (tx: Tx) =>
     Number(
       (await tx.selectFrom("conflicts").select(tx.fn.countAll().as("n")).executeTakeFirstOrThrow())

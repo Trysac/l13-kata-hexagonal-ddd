@@ -12,6 +12,7 @@ import {
   teams,
   users,
   type UserRow,
+  type Tx,
 } from "./repositories.ts";
 import type { RequestContext, Services } from "./services/context.ts";
 import {
@@ -75,7 +76,7 @@ export function registerRoutes(s: Services, c: Chassis<UserRow>): void {
       // CS5: deleted-* handles are reserved for pseudonyms
       if (b.handle.startsWith("deleted-"))
         throw invalid("/handle", "handles starting with deleted- are reserved for pseudonyms");
-      const user = await tx(async (t) => {
+      const findOrCreate = async (t: Tx) => {
         const existing = await users.byHandle(t, b.handle);
         if (existing) {
           if (existing.role !== b.role)
@@ -100,6 +101,11 @@ export function registerRoutes(s: Services, c: Chassis<UserRow>): void {
         };
         await users.insert(t, u);
         return u;
+      };
+      // a concurrent login that created the user first is found by the second attempt
+      const user = await tx(findOrCreate).catch((e: unknown) => {
+        if (e instanceof Problem && e.code === "concurrent-modification") return tx(findOrCreate);
+        throw e;
       });
       return {
         status: 200,
