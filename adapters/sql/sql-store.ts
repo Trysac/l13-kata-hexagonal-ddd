@@ -757,14 +757,18 @@ export class SqlStore implements UnitOfWork, EventLog {
         save: async (sheet) => {
           if (sheet.version !== 0)
             throw new DomainError("concurrent-modification", "published results are immutable");
-          await tx
+          const inserted = await tx
             .insertInto("result_sheets")
             .values({
               jam_id: sheet.state.jamId,
               published_at: date(sheet.state.publishedAt),
               entries: json(sheet.state.entries),
             })
-            .execute();
+            // no unique violation: PostgreSQL would abort the whole unit of work
+            .onConflict((oc) => oc.column("jam_id").doNothing())
+            .executeTakeFirst();
+          if (!inserted.numInsertedOrUpdatedRows)
+            throw new DomainError("concurrent-modification", "published results are immutable");
           sheet.version = 1;
           await outbox(sheet);
         },
