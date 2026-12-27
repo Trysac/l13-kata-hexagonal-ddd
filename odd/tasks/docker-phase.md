@@ -12,9 +12,9 @@ Runner: `make docker-phase` (D1-D3), `make docker-load` (D4)
 | ID | Task | Specs | Route | Status | Commit |
 |---|---|---|---|---|---|
 | D1 | Run both implementations and the acceptance suite on PostgreSQL 17 (compose: server, control, postgres) | S1 | agent | done 2026-12-26 (`make docker-phase`) | |
-| D2 | Port contract suites against PostgreSQL with Testcontainers | S1 | agent | done 2026-12-26 (14 tests; found and fixed one adapter fault) | |
+| D2 | Port contract suites against PostgreSQL with Testcontainers | S1 | agent | done 2026-12-26; since 2026-12-27 22 contract tests plus 8 race tests over HTTP on both implementations | |
 | D3 | SMTP notifier against Mailpit; Jaeger traces | S1 | agent | done 2026-12-26 (2 tests) | |
-| D4 | judging-rush 200 VU x 5 min, 5 runs, on both implementations (`make docker-load`) | S1 | agent | not run: runner ready; the host queue for heavy tasks was stopped by disk space on 2026-12-26 | |
+| D4 | judging-rush 200 VU x 5 min, 5 runs, on both implementations (`make docker-load`) | S1 | agent | not run at full size; rehearsed 2026-12-27 with 20 VU x 10 s, 1 run | |
 
 ## ADR-0006
 

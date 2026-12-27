@@ -128,7 +128,7 @@ describe.each(apps)("$name on PostgreSQL 17", ({ name, entry, start }) => {
       "select count(*) n from result_sheets r join jams j on j.id = r.jam_id where j.slug = $1",
     );
     const published = await one(
-      "select count(*) n from outbox where event->>'type' like '%.ResultsPublished.v1' and event->'data'->>'jamSlug' = $1",
+      "select count(*) n from outbox where event->>'type' like '%.ResultsPublished.v1' and event->'data'->>'slug' = $1",
     );
     const closed = await one(
       "select count(*) n from outbox where event->>'type' like '%.JamPhaseChanged.v1' and event->'data'->>'slug' = $1 and event->'data'->>'to' = 'results'",
