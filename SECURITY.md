@@ -63,9 +63,8 @@ name and organization in file contents) is an owner decision listed in the
 ## Known limits (read before deploying anything)
 
 - **Local demo, not a service.** There is no rate limiter, no SBOM and no Dependabot, which
-  R2-comun §9 asks for. Both servers are local test harnesses and the demo is a static site;
-  these controls belong to the Docker phase
-  ([`odd/tasks/docker-phase.md`](odd/tasks/docker-phase.md)), before anything runs as a service.
+  R2-comun §9 asks for. Both servers are local test harnesses and the demo is a static site; the
+  Docker phase did not add these controls, and they are needed before anything runs as a service.
 - **Demo tokens are test-only.** `POST /api/v1/auth/demo-token` issues an ES256 token for any
   role and re-issues one for an existing handle with the same role; it is enabled whether or not
   `KATAJAM_TEST_MODE` is set, as the spec requires. The key pair is generated in memory at
@@ -103,5 +102,9 @@ name and organization in file contents) is an owner decision listed in the
     must vacuum the affected tables after an erasure and treat backups separately;
   - webhook payloads already delivered cannot be recalled (they carry ids, not handles);
   - deletion refreshes only the jams the user belonged to.
-- **Single connection.** PGlite serializes all queries; no concurrency guarantee measured here
-  applies to PostgreSQL until the Docker phase.
+- **PGlite and PostgreSQL differ.** PGlite serializes all queries, so `make ci` says nothing about
+  concurrency. The PostgreSQL adapter runs the port contract and the acceptance suite in
+  `make docker-phase`; concurrency is exercised by `make docker-load` only.
+- **Container phase is local.** `compose.yaml` publishes on `127.0.0.1` only, with a database
+  password generated per run; the servers there run in test mode where the suite needs it. It is
+  not a deployment recipe.

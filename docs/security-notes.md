@@ -1,4 +1,12 @@
-# Security notes (closure 2026-12-16)
+# Security notes
+
+## 2026-12-26 (Linux, `fix/cierre-57`)
+
+- `make ci`: gitleaks, `pnpm audit`, OSV-Scanner (570 packages of `pnpm-lock.yaml`) and Semgrep report no findings.
+- `pnpm audit` and OSV-Scanner repeated after adding the Docker phase dependencies: no known vulnerabilities.
+- Container images of the Docker phase were not scanned (`no_verificado`).
+
+## Closure 2026-12-16
 
 - **gitleaks** over the full history (53 commits at closure start): no leaks.
 - **pnpm audit** (`--audit-level high`) found one critical, two high and one low advisory in the dev-only

@@ -45,3 +45,5 @@
 {"schema":"devlog.v1","type":"ci","at":"2026-11-22T04:12:47-05:00","branch":"main","sha":"1ef3f44","target":"ci","conclusion":"success","minutes":1.78,"failed_step":null,"tests_total":425,"tests_failed":0}
 {"schema":"devlog.v1","type":"ci","at":"2026-12-16T13:56:51-05:00","branch":"main","sha":"2013ff8","target":"ci","conclusion":"success","minutes":2.05,"failed_step":null,"tests_total":397,"tests_failed":0}
 {"schema":"devlog.v1","type":"ci","at":"2026-12-16T13:58:51-05:00","branch":"main","sha":"2013ff8","target":"ci","conclusion":"success","minutes":1.53,"failed_step":null,"tests_total":397,"tests_failed":0}
+{"schema":"devlog.v1","type":"ci","at":"2026-12-26T18:32:53-05:00","branch":"fix/cierre-57","sha":"ad23f9d","target":"ci","conclusion":"failure","minutes":0.98,"failed_step":"unit","tests_total":null,"tests_failed":null}
+{"schema":"devlog.v1","type":"ci","at":"2026-12-26T19:03:15-05:00","branch":"fix/cierre-57","sha":"ad23f9d","target":"ci","conclusion":"success","minutes":3.43,"failed_step":null,"tests_total":397,"tests_failed":0}

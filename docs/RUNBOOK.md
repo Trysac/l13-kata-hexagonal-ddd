@@ -10,7 +10,8 @@ deployed service (see [`deploy.md`](deploy.md)); everything below is local. Targ
 - No global pnpm needed: the `Makefile` runs `npx -y pnpm@10.34.9` (`PNPM` variable).
 - For the full gate: `gitleaks`, `osv-scanner` and `semgrep` on the `PATH`. Hurl is installed by
   `make setup` at the version the vendored spec pins (8.1.0).
-- No Docker in this phase (ADR-0006); PGlite runs in process.
+- `make ci` needs no Docker: PGlite runs in process (ADR-0006). `make docker-phase` (D1-D3) and
+  `make docker-load` (D4) use containers with memory limits and remove them.
 
 ## Run
 

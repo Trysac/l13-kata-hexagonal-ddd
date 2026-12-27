@@ -23,7 +23,7 @@ desde [`r2-katajam-spec`](vendor/katajam-spec/) en `spec-v1.0.0`.
 El mismo dominio y los mismos casos de uso se ejecutan dentro de la pestaña del navegador: un
 adaptador de service worker (`adapters/sw`) responde a `/api/v1/*` de su propio origen desde el
 núcleo sobre el almacén en memoria, con una jam de semilla. Nada sale de la pestaña; al recargar
-se reinicia. Pesa 36,6 KB gzip en total; la semilla se reproduce en unos 1,2 s. Por qué memoria y
+se reinicia. Pesa 41,7 KB gzip en total; la semilla se reproduce en unos 1,2 s. Por qué memoria y
 no PGlite: [ADR-0006](docs/adr/0006-pglite-instead-of-docker-postgres.md).
 
 Para probarla en local: `make demo` y luego `make demo-serve`, abrir `http://127.0.0.1:21320/`,
@@ -43,7 +43,8 @@ entrar como juez, abrir una entrega y votarla. Requiere Chrome/Edge 144+ o Firef
 | `node scripts/kata-metrics.ts [--suite-timing]` | Recalcula `metrics/kata-metrics*.json` y `metrics/l13-comparison.json` |
 
 Puertos: 21300 (kata), 21310 (control), 21320 (demo en el navegador), todos en `127.0.0.1`. No
-se necesita Docker; la base de datos es PGlite (PostgreSQL compilado a WASM, ADR-0006).
+se necesita Docker; la base de datos es PGlite (PostgreSQL compilado a WASM, ADR-0006). Requiere
+Node 26 o posterior (el dominio usa el `Temporal` global).
 
 ## Arquitectura
 
@@ -209,9 +210,11 @@ El p95 bajo carga, la RSS, el arranque en frío y el tamaño de imagen esperan a
 
 ## Fase Docker
 
-Estado: `needs-miguel` (autorizar Docker; RAM estimada 1 GB). PostgreSQL 17 para ambas
-implementaciones, la suite de contrato de puertos con Testcontainers, SMTP con Mailpit y las
-corridas de carga `judging-rush` están en [`odd/tasks/docker-phase.md`](odd/tasks/docker-phase.md).
+`make docker-phase` (2026-12-26, Linux): la suite de aceptación completa pasa en ambas
+implementaciones sobre PostgreSQL 17 (compose), el contrato de puertos pasa sobre PostgreSQL con
+Testcontainers, el notificador SMTP entrega a Mailpit y las trazas HTTP llegan a Jaeger.
+`make docker-load` ejecuta la carga `judging-rush` (D4). Estado y cifras:
+[`odd/tasks/docker-phase.md`](odd/tasks/docker-phase.md).
 
 ## Más
 

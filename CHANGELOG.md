@@ -3,6 +3,17 @@
 All notable changes to this kata. Versions follow semver; the KataJam contract it implements is
 pinned in `kata.config.json` (`spec-v1.0.0`).
 
+## [Unreleased]
+
+### Added
+- Docker phase D1-D3: PostgreSQL 17 (`STORE=postgres`, `DATABASE_URL`), compose file, port contract on Testcontainers, SMTP notifier (`SMTP_URL`) checked against Mailpit, HTTP traces over OTLP checked against Jaeger, and the `judging-rush` load runner (D4).
+
+### Changed
+- `engines` asks for Node 26: the domain needs the global `Temporal`, which Node 24 does not have.
+
+### Fixed
+- Publishing results twice no longer raises a unique violation inside the unit of work (on PostgreSQL it aborted the whole transaction).
+
 ## [1.0.2] — 2026-11-22
 
 ### Fixed

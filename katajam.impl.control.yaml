@@ -21,7 +21,7 @@ commands:
   seed: node vendor/katajam-spec/seed/load-via-api.ts --target http://127.0.0.1:21310
   test: make conformance APP=control
   conformance: make conformance APP=control
-  bench: make docker-phase
+  bench: make docker-load
 changeScenarios:
   CS1: { status: done, branch: change/cs1, mergeCommit: "5a9ae53" }
   CS2: { status: done, branch: change/cs2, mergeCommit: "7f2faa7" }

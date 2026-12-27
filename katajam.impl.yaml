@@ -22,7 +22,7 @@ commands:
   seed: node vendor/katajam-spec/seed/load-via-api.ts --target http://127.0.0.1:21300
   test: make test
   conformance: make conformance APP=hexagonal
-  bench: make docker-phase
+  bench: make docker-load
 changeScenarios:
   CS1: { status: done, branch: change/cs1, mergeCommit: "5a9ae53" }
   CS2: { status: done, branch: change/cs2, mergeCommit: "7f2faa7" }
@@ -31,5 +31,5 @@ changeScenarios:
   CS5: { status: done, branch: change/cs5, mergeCommit: "7215371" }
 notes: >-
   Same repository as the layered control (katajam.impl.control.yaml). STORE=memory runs the same
-  core on the in-memory adapter. bench needs Docker (odd/tasks/docker-phase.md D4) and is not
-  available yet.
+  core on the in-memory adapter. bench needs Docker (odd/tasks/docker-phase.md D4) and a quiet
+  machine (make docker-load).

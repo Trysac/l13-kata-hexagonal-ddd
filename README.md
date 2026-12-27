@@ -30,7 +30,7 @@ Closure notes: `docs/security-notes.md`. Evidence of each run: `devlog/ci.jsonl`
 
 The same domain and use cases run inside your browser tab: a service worker adapter
 (`adapters/sw`) answers `/api/v1/*` of its own origin from the core on the memory store, seeded
-with one jam. Nothing leaves the tab; a reload resets it. 36.6 KB gzip in total; the seed
+with one jam. Nothing leaves the tab; a reload resets it. 41.7 KB gzip in total (measured 2026-12-26); the seed
 replays in about 1.2 s. Why memory and not PGlite: [ADR-0006](docs/adr/0006-pglite-instead-of-docker-postgres.md).
 
 Run it locally: `make demo` then `make demo-serve`, open `http://127.0.0.1:21320/`, sign in as a
@@ -49,8 +49,9 @@ Public demo: <https://kata-hexagonal-ddd.josemiguelgomez.dev>.
 | `node scripts/conformance.ts --app hexagonal --suite all` | Base suite and the 13 change-scenario files, every event validated |
 | `node scripts/kata-metrics.ts [--suite-timing]` | Recomputes `metrics/kata-metrics*.json` and `metrics/l13-comparison.json` |
 
-Ports: 21300 (kata), 21310 (control), 21320 (browser demo), all on `127.0.0.1`. No Docker is
-needed; the database is PGlite (PostgreSQL compiled to WASM, ADR-0006).
+Ports: 21300 (kata), 21310 (control), 21320 (browser demo), all on `127.0.0.1`. Node 26 or later is
+required (the domain uses the global `Temporal`). `make ci` needs no Docker; its database is PGlite
+(PostgreSQL compiled to WASM, ADR-0006).
 
 ## Architecture
 
@@ -214,9 +215,11 @@ listed under `pending` in `metrics/kata-metrics.json`.
 
 ## Docker phase
 
-Status: `needs-miguel` (authorize Docker; RAM estimated 1 GB). PostgreSQL 17 for both
-implementations, the port contract suite on Testcontainers, SMTP on Mailpit and the
-`judging-rush` load runs are listed in [`odd/tasks/docker-phase.md`](odd/tasks/docker-phase.md).
+`make docker-phase` (2026-12-26, Linux): the whole acceptance suite passes on both implementations
+over PostgreSQL 17 (compose), the port contract passes on PostgreSQL with Testcontainers, the SMTP
+notifier delivers to Mailpit and the HTTP traces reach Jaeger. `make docker-load` runs the
+`judging-rush` load (D4). Status and figures:
+[`odd/tasks/docker-phase.md`](odd/tasks/docker-phase.md).
 
 ## More
 

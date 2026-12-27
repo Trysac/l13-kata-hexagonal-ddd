@@ -1,0 +1,12 @@
+{
+  "target": "http://127.0.0.1:21310",
+  "suite": "all",
+  "files": 59,
+  "passed": true,
+  "eventsChecked": 473,
+  "eventsInvalid": 0,
+  "eventTypesObserved": 14,
+  "eventTypesTotal": 14,
+  "webhookSignaturesVerified": 1,
+  "prodModeChecked": true
+}
