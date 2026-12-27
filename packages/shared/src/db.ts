@@ -228,6 +228,15 @@ const types: pg.CustomTypesConfig = {
 /** Opens a PostgreSQL database (Docker phase) and applies the schema. */
 export async function openPostgres(url: string): Promise<Database> {
   const pool = new pg.Pool({ connectionString: url, max: 10, types });
+  // A lost connection is an "error" event, and Node ends the process when nobody listens. The pool drops
+  // that client and opens another on the next query; a query in flight still rejects for its caller.
+  // The client listener covers a connection lost while a unit of work holds it, the pool's an idle one.
+  pool.on("connect", (client) =>
+    client.on("error", (e: Error & { code?: string }) =>
+      console.error("postgres connection lost", e.code ?? e.message),
+    ),
+  );
+  pool.on("error", () => undefined);
   const db = new Kysely<DB>({ dialect: new PostgresDialect({ pool }) });
   const migrate = async () => {
     await pool.query(SCHEMA);

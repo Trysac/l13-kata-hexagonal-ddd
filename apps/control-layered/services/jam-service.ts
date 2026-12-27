@@ -173,26 +173,32 @@ export async function loadJamById(
   return refresh(s, tx, rc, await jams.byId(tx, id));
 }
 
+/** The scheduled transition due now, if any. */
+function dueTransition(
+  jam: JamRow,
+  now: Temporal.Instant,
+): { to: Phase; at: Temporal.Instant } | null {
+  const startsAt = fromDate(jam.starts_at);
+  const closeAt = fromDate(jam.submission_deadline).add({ minutes: jam.grace_minutes });
+  const judgingEndsAt = fromDate(jam.judging_ends_at);
+  if (jam.phase === "registration" && Temporal.Instant.compare(now, startsAt) >= 0)
+    return { to: "running", at: startsAt };
+  if (jam.phase === "running" && Temporal.Instant.compare(now, closeAt) > 0)
+    return { to: "submissions_closed", at: closeAt };
+  if (jam.phase === "judging" && Temporal.Instant.compare(now, judgingEndsAt) >= 0)
+    return { to: "results", at: judgingEndsAt };
+  return null;
+}
+
 async function refresh(s: Services, tx: Tx, rc: RequestContext, jam: JamRow): Promise<JamRow> {
   const now = s.clock.now();
-  for (;;) {
-    const closeAt = fromDate(jam.submission_deadline).add({ minutes: jam.grace_minutes });
-    if (
-      jam.phase === "registration" &&
-      Temporal.Instant.compare(now, fromDate(jam.starts_at)) >= 0
-    ) {
-      jam = await enter(s, tx, rc, jam, "running", "schedule", fromDate(jam.starts_at));
-    } else if (jam.phase === "running" && Temporal.Instant.compare(now, closeAt) > 0) {
-      jam = await enter(s, tx, rc, jam, "submissions_closed", "schedule", closeAt);
-    } else if (
-      jam.phase === "judging" &&
-      Temporal.Instant.compare(now, fromDate(jam.judging_ends_at)) >= 0
-    ) {
-      jam = await enter(s, tx, rc, jam, "results", "schedule", fromDate(jam.judging_ends_at));
-    } else {
-      return jam;
-    }
-  }
+  if (!dueTransition(jam, now)) return jam;
+  // concurrent requests see the same transition due: the row lock lets one apply it, and the others
+  // read the phase it left
+  jam = await jams.lock(tx, jam.id);
+  for (let due = dueTransition(jam, now); due; due = dueTransition(jam, now))
+    jam = await enter(s, tx, rc, jam, due.to, "schedule", due.at);
+  return jam;
 }
 
 async function enter(
@@ -256,6 +262,7 @@ export async function transition(
   let jam = await loadJam(s, tx, rc, slug);
   if (actor.id !== jam.owner_id)
     throw new Problem(403, "forbidden", "only the owner changes the jam");
+  jam = await jams.lock(tx, jam.id); // two requests must not both enter the next phase
   const next = PHASES[phaseIndex(jam.phase) + 1];
   if (to !== next)
     throw new Problem(

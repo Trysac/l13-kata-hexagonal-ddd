@@ -118,6 +118,14 @@ export const jams = {
       .select(jamColumns)
       .where("id", "=", id)
       .executeTakeFirstOrThrow() as Promise<JamRow>,
+  /** Holds the row until the transaction ends, and returns its latest committed version. */
+  lock: (tx: Tx, id: string) =>
+    tx
+      .selectFrom("jams")
+      .select(jamColumns)
+      .where("id", "=", id)
+      .forUpdate()
+      .executeTakeFirstOrThrow() as Promise<JamRow>,
   page: (tx: Tx, beforeSeq: string | null, limit: number) => {
     let q = tx
       .selectFrom("jams")
