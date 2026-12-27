@@ -153,6 +153,11 @@ export class MemoryStore implements UnitOfWork, EventLog {
         throw new DomainError("concurrent-modification", "the aggregate changed concurrently");
       agg.version += 1;
     };
+    /** The unique keys of the SQL schema: a unit that stores a taken key loses. */
+    const unique = (taken: boolean) => {
+      if (taken)
+        throw new DomainError("concurrent-modification", "the same key was stored concurrently");
+    };
     const page = <T>(
       all: T[],
       key: (x: T) => number,
@@ -176,7 +181,10 @@ export class MemoryStore implements UnitOfWork, EventLog {
         byId: async (id) => t.users.get(id) ?? null,
         byIds: async (ids) => ids.flatMap((id) => t.users.get(id) ?? []),
         byHandle: async (handle) => [...t.users.values()].find((u) => u.handle === handle) ?? null,
-        add: async (u) => void t.users.set(u.id, u),
+        add: async (u) => {
+          unique([...t.users.values()].some((x) => x.id === u.id || x.handle === u.handle));
+          t.users.set(u.id, u);
+        },
         update: async (u) => void t.users.set(u.id, u),
         // the stored profile is replaced: the original handle is no longer kept anywhere
         erase: async (u, event) => {
@@ -205,6 +213,7 @@ export class MemoryStore implements UnitOfWork, EventLog {
         },
         save: async (jam) => {
           const row = [...t.jams.values()].find((j) => j.state.id === jam.id);
+          unique([...t.jams.values()].some((j) => j !== row && j.state.slug === jam.slug));
           checkVersion(row?.state.version, jam);
           t.jams.set(jam.id, {
             state: copy({ ...jam.state, version: jam.version }),
@@ -237,6 +246,17 @@ export class MemoryStore implements UnitOfWork, EventLog {
             (team) => team.jamId === jamId && team.name.toLowerCase() === name.toLowerCase(),
           ),
         save: async (team) => {
+          const s = team.state;
+          const members = new Set(s.members.map((x) => x.participantId));
+          unique(
+            [...t.teams.values()].some(
+              (x) =>
+                x.id !== s.id &&
+                x.jamId === s.jamId &&
+                (x.name.toLowerCase() === s.name.toLowerCase() ||
+                  x.members.some((y) => members.has(y.participantId))),
+            ),
+          );
           checkVersion(t.teams.get(team.id)?.version, team);
           t.teams.set(team.id, copy({ ...team.state, version: team.version }));
           outbox(team);
@@ -269,6 +289,11 @@ export class MemoryStore implements UnitOfWork, EventLog {
         },
         save: async (sub) => {
           const row = t.submissions.get(sub.id);
+          unique(
+            [...t.submissions.values()].some(
+              (x) => x !== row && x.state.teamId === sub.state.teamId,
+            ),
+          );
           checkVersion(row?.state.version, sub);
           t.submissions.set(sub.id, {
             state: copy({ ...sub.state, version: sub.version }),
@@ -303,7 +328,11 @@ export class MemoryStore implements UnitOfWork, EventLog {
       },
       conflicts: {
         exists: async (submissionId, raterId) => t.conflicts.has(`${submissionId}|${raterId}`),
-        add: async (c) => void t.conflicts.set(`${c.submissionId}|${c.raterId}`, c),
+        add: async (c) => {
+          const key = `${c.submissionId}|${c.raterId}`;
+          unique(t.conflicts.has(key));
+          t.conflicts.set(key, c);
+        },
       },
       results: {
         get: async (jamId) => {

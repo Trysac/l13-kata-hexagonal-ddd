@@ -125,6 +125,16 @@ export class SqlStore implements UnitOfWork, EventLog {
           .execute();
       }
     };
+    /**
+     * Runs an `on conflict do nothing` insert. No row inserted means another unit took one of the unique
+     * keys first: a unique violation (23505) would abort the PostgreSQL transaction and surface as a 500.
+     */
+    const unlessTaken = async (
+      insert: Promise<{ numInsertedOrUpdatedRows?: bigint }>,
+    ): Promise<void> => {
+      if (!(await insert).numInsertedOrUpdatedRows)
+        throw new DomainError("concurrent-modification", "the same key was stored concurrently");
+    };
     /** Inserts when new (version 0), otherwise updates only if the stored version still matches. */
     const versioned = async (
       agg: AggregateRoot,
@@ -329,10 +339,13 @@ export class SqlStore implements UnitOfWork, EventLog {
             .where("handle", "=", h)
             .executeTakeFirst()) ?? null,
         add: async (u: User) =>
-          void (await tx
-            .insertInto("users")
-            .values({ id: u.id, handle: u.handle, role: u.role, judge_type: u.judgeType })
-            .execute()),
+          unlessTaken(
+            tx
+              .insertInto("users")
+              .values({ id: u.id, handle: u.handle, role: u.role, judge_type: u.judgeType })
+              .onConflict((oc) => oc.doNothing())
+              .executeTakeFirst(),
+          ),
         update: async (u: User) =>
           void (await tx
             .updateTable("users")
@@ -374,33 +387,36 @@ export class SqlStore implements UnitOfWork, EventLog {
           await versioned(
             jam,
             async () => {
-              await tx
-                .insertInto("jams")
-                .values({
-                  id: s.id,
-                  slug: s.slug,
-                  title: s.title,
-                  owner_id: s.ownerId,
-                  phase: s.phase,
-                  theme: s.theme,
-                  time_zone: s.timeZone,
-                  max_team_size: s.maxTeamSize,
-                  ai_policy: s.aiPolicy,
-                  grace_minutes: s.graceMinutes,
-                  min_ratings: s.minRatings,
-                  judge_weight: s.judgeWeights.staff,
-                  judge_weight_guest: s.judgeWeights.guest,
-                  ai_usage_enabled: s.aiUsageCriterion?.enabled ?? null,
-                  ai_usage_weight: s.aiUsageCriterion?.weight ?? null,
-                  starts_at: date(s.schedule.startsAt),
-                  submission_deadline: date(s.schedule.submissionDeadline),
-                  judging_ends_at: date(s.schedule.judgingEndsAt),
-                  extensions: extensionsJson(s.extensions),
-                  last_transition_at: s.lastTransitionAt ? date(s.lastTransitionAt) : null,
-                  created_at: date(s.createdAt),
-                  version: 1,
-                })
-                .execute();
+              await unlessTaken(
+                tx
+                  .insertInto("jams")
+                  .values({
+                    id: s.id,
+                    slug: s.slug,
+                    title: s.title,
+                    owner_id: s.ownerId,
+                    phase: s.phase,
+                    theme: s.theme,
+                    time_zone: s.timeZone,
+                    max_team_size: s.maxTeamSize,
+                    ai_policy: s.aiPolicy,
+                    grace_minutes: s.graceMinutes,
+                    min_ratings: s.minRatings,
+                    judge_weight: s.judgeWeights.staff,
+                    judge_weight_guest: s.judgeWeights.guest,
+                    ai_usage_enabled: s.aiUsageCriterion?.enabled ?? null,
+                    ai_usage_weight: s.aiUsageCriterion?.weight ?? null,
+                    starts_at: date(s.schedule.startsAt),
+                    submission_deadline: date(s.schedule.submissionDeadline),
+                    judging_ends_at: date(s.schedule.judgingEndsAt),
+                    extensions: extensionsJson(s.extensions),
+                    last_transition_at: s.lastTransitionAt ? date(s.lastTransitionAt) : null,
+                    created_at: date(s.createdAt),
+                    version: 1,
+                  })
+                  .onConflict((oc) => oc.doNothing())
+                  .executeTakeFirst(),
+              );
               await tx
                 .insertInto("jam_criteria")
                 .values(
@@ -471,17 +487,20 @@ export class SqlStore implements UnitOfWork, EventLog {
           await versioned(
             team,
             () =>
-              tx
-                .insertInto("teams")
-                .values({
-                  id: s.id,
-                  jam_id: s.jamId,
-                  name: s.name,
-                  captain_id: s.captainId,
-                  created_at: date(s.createdAt),
-                  version: 1,
-                })
-                .execute(),
+              unlessTaken(
+                tx
+                  .insertInto("teams")
+                  .values({
+                    id: s.id,
+                    jam_id: s.jamId,
+                    name: s.name,
+                    captain_id: s.captainId,
+                    created_at: date(s.createdAt),
+                    version: 1,
+                  })
+                  .onConflict((oc) => oc.doNothing())
+                  .executeTakeFirst(),
+              ),
             (expected) =>
               tx
                 .updateTable("teams")
@@ -514,15 +533,18 @@ export class SqlStore implements UnitOfWork, EventLog {
           const had = new Set(active.map((r) => r.participant_id));
           for (const m of s.members) {
             if (!had.has(m.participantId)) {
-              await tx
-                .insertInto("memberships")
-                .values({
-                  team_id: s.id,
-                  jam_id: s.jamId,
-                  participant_id: m.participantId,
-                  joined_at: date(m.joinedAt),
-                })
-                .execute();
+              await unlessTaken(
+                tx
+                  .insertInto("memberships")
+                  .values({
+                    team_id: s.id,
+                    jam_id: s.jamId,
+                    participant_id: m.participantId,
+                    joined_at: date(m.joinedAt),
+                  })
+                  .onConflict((oc) => oc.doNothing())
+                  .executeTakeFirst(),
+              );
             }
           }
           await outbox(team);
@@ -577,16 +599,19 @@ export class SqlStore implements UnitOfWork, EventLog {
             .where("id", "=", s.id)
             .executeTakeFirst();
           if (!existing) {
-            await tx
-              .insertInto("submissions")
-              .values({
-                id: s.id,
-                jam_id: s.jamId,
-                team_id: s.teamId,
-                created_at: date(s.createdAt),
-                ...values,
-              })
-              .execute();
+            await unlessTaken(
+              tx
+                .insertInto("submissions")
+                .values({
+                  id: s.id,
+                  jam_id: s.jamId,
+                  team_id: s.teamId,
+                  created_at: date(s.createdAt),
+                  ...values,
+                })
+                .onConflict((oc) => oc.doNothing())
+                .executeTakeFirst(),
+            );
           } else if (existing.version !== sub.version) {
             // another unit saved the submission since it was loaded
             throw new DomainError("concurrent-modification", "the submission changed concurrently");
@@ -670,18 +695,21 @@ export class SqlStore implements UnitOfWork, EventLog {
           await versioned(
             ballot,
             () =>
-              tx
-                .insertInto("ballots")
-                .values({
-                  submission_id: s.submissionId,
-                  rater_id: s.raterId,
-                  rater_role: s.raterRole,
-                  weight: s.weight,
-                  created_at: date(s.createdAt),
-                  updated_at: date(s.updatedAt),
-                  version: 1,
-                })
-                .execute(),
+              unlessTaken(
+                tx
+                  .insertInto("ballots")
+                  .values({
+                    submission_id: s.submissionId,
+                    rater_id: s.raterId,
+                    rater_role: s.raterRole,
+                    weight: s.weight,
+                    created_at: date(s.createdAt),
+                    updated_at: date(s.updatedAt),
+                    version: 1,
+                  })
+                  .onConflict((oc) => oc.doNothing())
+                  .executeTakeFirst(),
+              ),
             (expected) =>
               tx
                 .updateTable("ballots")
@@ -727,16 +755,19 @@ export class SqlStore implements UnitOfWork, EventLog {
             .where("rater_id", "=", raterId)
             .executeTakeFirst()) !== undefined,
         add: async (c) =>
-          void (await tx
-            .insertInto("conflicts")
-            .values({
-              id: c.id,
-              submission_id: c.submissionId,
-              rater_id: c.raterId,
-              reason: c.reason ?? null,
-              created_at: date(c.createdAt),
-            })
-            .execute()),
+          unlessTaken(
+            tx
+              .insertInto("conflicts")
+              .values({
+                id: c.id,
+                submission_id: c.submissionId,
+                rater_id: c.raterId,
+                reason: c.reason ?? null,
+                created_at: date(c.createdAt),
+              })
+              .onConflict((oc) => oc.doNothing())
+              .executeTakeFirst(),
+          ),
       },
       results: {
         get: async (jamId) => {
@@ -757,18 +788,17 @@ export class SqlStore implements UnitOfWork, EventLog {
         save: async (sheet) => {
           if (sheet.version !== 0)
             throw new DomainError("concurrent-modification", "published results are immutable");
-          const inserted = await tx
-            .insertInto("result_sheets")
-            .values({
-              jam_id: sheet.state.jamId,
-              published_at: date(sheet.state.publishedAt),
-              entries: json(sheet.state.entries),
-            })
-            // no unique violation: PostgreSQL would abort the whole unit of work
-            .onConflict((oc) => oc.column("jam_id").doNothing())
-            .executeTakeFirst();
-          if (!inserted.numInsertedOrUpdatedRows)
-            throw new DomainError("concurrent-modification", "published results are immutable");
+          await unlessTaken(
+            tx
+              .insertInto("result_sheets")
+              .values({
+                jam_id: sheet.state.jamId,
+                published_at: date(sheet.state.publishedAt),
+                entries: json(sheet.state.entries),
+              })
+              .onConflict((oc) => oc.doNothing())
+              .executeTakeFirst(),
+          );
           sheet.version = 1;
           await outbox(sheet);
         },

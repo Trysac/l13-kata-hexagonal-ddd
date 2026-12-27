@@ -1,13 +1,14 @@
 // D4: the judging-rush profile (R2 common §7) against both implementations on PostgreSQL 17, started
 // by scripts/docker-load.sh. Each run starts from an empty database, loads the seed through the API,
 // moves the test clock into judging and runs k6 in a container; then 50 concurrent PUTs of one
-// (rater, submission) pair must store exactly one rating. Results and medians go to evidence/.
+// (rater, submission) pair must store exactly one rating and answer no 5xx. Results and medians go to evidence/.
 //   node scripts/load.ts [--vus 200] [--duration 5m] [--runs 5] --out evidence/<date>
 import { execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { loadSeed } from "../vendor/katajam-spec/seed/load-via-api.ts";
+import { raceExact, tally, type RaceOutcome } from "./lib/race.ts";
 import { repoRoot } from "./lib/tools.ts";
 
 const K6 = "grafana/k6:2.3.0";
@@ -37,7 +38,7 @@ async function call(base: string, method: string, path: string, body?: unknown, 
   return { status: res.status, body: text ? JSON.parse(text) : null };
 }
 
-async function raceProbe(base: string) {
+async function raceProbe(base: string): Promise<RaceOutcome> {
   const count = async () =>
     (await call(base, "GET", "/__test__/fingerprint")).body.counts.ratings as number;
   const login = await call(base, "POST", "/api/v1/auth/demo-token", {
@@ -59,9 +60,7 @@ async function raceProbe(base: string) {
       ),
     ),
   );
-  const statuses: Record<string, number> = {};
-  for (const r of results) statuses[r.status] = (statuses[r.status] ?? 0) + 1;
-  return { stored: (await count()) - before, statuses };
+  return { stored: (await count()) - before, statuses: tally(results.map((r) => r.status)) };
 }
 
 const median = (list: number[]) => {
@@ -107,7 +106,7 @@ for (const [app, port] of Object.entries(TARGETS)) {
     const result = JSON.parse(readFileSync(join(out, file), "utf8"));
     const race = await raceProbe(base);
     console.log(
-      `   ${result.rps} req/s, p95 ${result.latencyMs.p95} ms, errors ${result.errorRate}, race ${race.stored}`,
+      `   ${result.rps} req/s, p95 ${result.latencyMs.p95} ms, errors ${result.errorRate}, race ${race.stored} ${JSON.stringify(race.statuses)}`,
     );
     rows.push({ run, thresholdsFailed, race, ...result });
   }
@@ -117,7 +116,7 @@ for (const [app, port] of Object.entries(TARGETS)) {
     medianP95Ms: median(rows.map((r) => r.latencyMs.p95)),
     medianP99Ms: median(rows.map((r) => r.latencyMs.p99)),
     maxErrorRate: Math.max(...rows.map((r) => r.errorRate)),
-    raceExact: rows.every((r) => r.race.stored === 1),
+    raceExact: raceExact(rows.map((r) => r.race)),
     rows,
   };
 }

@@ -67,10 +67,29 @@ export interface SubmissionInput extends Omit<SubmissionContent, "description"> 
   aiDeclaration?: AiDisclosure;
 }
 
+/** Units a query may need while other requests apply the same scheduled transition. */
+const QUERY_ATTEMPTS = 5;
+
 const notFound = (what: string) => new NotFoundError(what);
 
 export function createUseCases(d: Dependencies) {
   const { uow, clock, ids } = d;
+
+  /**
+   * Runs a unit the caller did not mean as a write. Reading a jam applies the transitions due now, so
+   * two reads can compete for the same one; the loser starts again and finds it applied. Commands are
+   * not repeated: their caller gets the 409 and decides on the state it can now read.
+   */
+  async function query<T>(ctx: UnitContext, work: (r: Repositories) => Promise<T>): Promise<T> {
+    for (let attempt = 1; ; attempt++) {
+      try {
+        return await uow.run(ctx, work);
+      } catch (e) {
+        const lost = e instanceof DomainError && e.code === "concurrent-modification";
+        if (!lost || attempt === QUERY_ATTEMPTS) throw e;
+      }
+    }
+  }
 
   /** Loads a jam, applies the scheduled transitions due now and their consequences (I1, I4, I8). */
   async function loadJam(r: Repositories, jam: Jam | null): Promise<Jam> {
@@ -149,7 +168,7 @@ export function createUseCases(d: Dependencies) {
       handle: string,
       judgeType?: JudgeType,
     ): Promise<User> {
-      return uow.run(ctx, async (r) => {
+      return query(ctx, async (r) => {
         const existing = await r.users.byHandle(handle);
         // refuses a pseudonym even when the lookup found its deleted holder (code review B1)
         claimHandle(handle, existing, role, judgeType);
@@ -213,13 +232,13 @@ export function createUseCases(d: Dependencies) {
     },
 
     async getJam(ctx: UnitContext, viewer: User | null, slug: string) {
-      return uow.run(ctx, async (r) =>
+      return query(ctx, async (r) =>
         jamView(await loadJam(r, await r.jams.bySlug(slug)), viewer?.id ?? null),
       );
     },
 
     async listJams(ctx: UnitContext, viewer: User | null, afterKey: string | null, limit: number) {
-      return uow.run(ctx, async (r) => {
+      return query(ctx, async (r) => {
         const page = await r.jams.page(afterKey, limit);
         const items = [];
         for (const jam of page.items)
@@ -354,7 +373,7 @@ export function createUseCases(d: Dependencies) {
     },
 
     async getSubmission(ctx: UnitContext, id: string) {
-      return uow.run(ctx, async (r) => {
+      return query(ctx, async (r) => {
         const sub = await r.submissions.byId(id);
         if (!sub) throw notFound("submission");
         return subView(r, sub, await loadJam(r, await r.jams.byId(sub.state.jamId)));
@@ -363,7 +382,7 @@ export function createUseCases(d: Dependencies) {
 
     /** Submission with its team and member handles in one unit (the "submission detail" screen). */
     async submissionDetail(ctx: UnitContext, id: string) {
-      return uow.run(ctx, async (r) => {
+      return query(ctx, async (r) => {
         const sub = await r.submissions.byId(id);
         if (!sub) return null;
         const jam = await loadJam(r, await r.jams.byId(sub.state.jamId));
@@ -385,7 +404,7 @@ export function createUseCases(d: Dependencies) {
     },
 
     async listSubmissions(ctx: UnitContext, slug: string, afterKey: string | null, limit: number) {
-      return uow.run(ctx, async (r) => {
+      return query(ctx, async (r) => {
         const jam = await loadJam(r, await r.jams.bySlug(slug));
         const page = await r.submissions.page(jam.id, afterKey, limit);
         return {
@@ -526,7 +545,7 @@ export function createUseCases(d: Dependencies) {
 
     // ---------------------------------------------------------------- results (I7, I8)
     async leaderboard(ctx: UnitContext, slug: string) {
-      return uow.run(ctx, async (r) => {
+      return query(ctx, async (r) => {
         const jam = await loadJam(r, await r.jams.bySlug(slug));
         const sheet = await r.results.get(jam.id);
         if (sheet)

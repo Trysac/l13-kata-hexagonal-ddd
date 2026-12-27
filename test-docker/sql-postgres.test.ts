@@ -52,4 +52,5 @@ portContract(
     return store;
   },
   dump,
+  { parallelUnits: true },
 );

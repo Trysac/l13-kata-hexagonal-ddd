@@ -7,4 +7,7 @@ cleanup() { docker rm -f l13-k6 >/dev/null 2>&1 || true; docker compose down -v 
 trap cleanup EXIT INT TERM
 cleanup
 docker compose up -d --build --wait --quiet-pull postgres server control
+for url in 21300 21310; do
+  node -e 'const u=process.argv[1];(async()=>{for(let i=0;i<60;i++){try{if((await fetch(u)).ok)return}catch{}await new Promise(r=>setTimeout(r,500))}process.exit(1)})()' "http://127.0.0.1:$url/healthz"
+done
 node scripts/load.ts --out "evidence/$(date +%F)" "$@"

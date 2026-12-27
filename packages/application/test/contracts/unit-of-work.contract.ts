@@ -9,7 +9,7 @@ import { Ballot } from "#domain/judging/ballot.ts";
 import { ResultSheet } from "#domain/results/result-sheet.ts";
 import { WebhookSubscription } from "#domain/notifications/webhook-subscription.ts";
 import { DomainError } from "#domain/shared/domain.ts";
-import type { EventLog, UnitOfWork } from "#application/ports.ts";
+import type { EventLog, Repositories, UnitOfWork } from "#application/ports.ts";
 
 export type Store = UnitOfWork & EventLog;
 
@@ -31,7 +31,19 @@ const newJam = (slug: string): NewJam => ({
   schedule: { startsAt: at(24), submissionDeadline: at(72), judgingEndsAt: at(168) },
 });
 
-export function portContract(name: string, make: () => Promise<Store>, dump: Dump): void {
+export interface ContractOptions {
+  /** The adapter runs units in parallel (PostgreSQL); the others queue them. */
+  parallelUnits?: boolean;
+}
+
+const RIVALS = 8;
+
+export function portContract(
+  name: string,
+  make: () => Promise<Store>,
+  dump: Dump,
+  options: ContractOptions = {},
+): void {
   describe(`ports contract — ${name}`, () => {
     it("users: add, find by id and by handle", async () => {
       const s = await make();
@@ -359,7 +371,136 @@ export function portContract(name: string, make: () => Promise<Store>, dump: Dum
         const sheet = (await r.results.get("j1"))!;
         expect(Temporal.Instant.compare(sheet.state.publishedAt, at(104))).toBe(0);
         const jam = (await r.jams.byId("j1"))!;
-        await expect(r.results.save(ResultSheet.publish(jam, [], at(105)))).rejects.toBeDefined();
+        await expect(r.results.save(ResultSheet.publish(jam, [], at(105)))).rejects.toMatchObject({
+          code: "concurrent-modification",
+        });
+      });
+    });
+
+    describe("units racing for one unique key: one wins, the others get concurrent-modification", () => {
+      const judge = newUser("j9", "jude", "judge");
+      const rival = (i: number) => newUser(`p${i}`, `player-${i}`, "participant");
+      const content = {
+        title: "Fox",
+        description: "",
+        buildUrl: "https://b.example.test",
+        sourceUrl: "https://c.example.test",
+      };
+      /** A jam in judging, one team with a submission, and a second jam open to teams. */
+      const seed = (s: Store) =>
+        s.run({}, async (r) => {
+          await r.users.add(newUser("o1", "olga", "organizer"));
+          await r.users.add(judge);
+          for (let i = 0; i < RIVALS; i++) await r.users.add(rival(i));
+          const open = Jam.schedule("j2", "o1", newJam("jam-open"), T0);
+          open.advance("o1", "registration", at(1));
+          await r.jams.save(open);
+          const running = Jam.schedule("j3", "o1", newJam("jam-running"), T0);
+          running.advance("o1", "registration", at(1));
+          const late = Team.form("t3", running, rival(0), "Owls", at(2));
+          running.refresh(at(25));
+          await r.jams.save(running);
+          await r.teams.save(late);
+          const jam = Jam.schedule("j1", "o1", newJam("jam-judging"), T0);
+          jam.advance("o1", "registration", at(1));
+          const team = Team.form("t1", jam, rival(0), "Foxes", at(2));
+          jam.refresh(at(25));
+          const sub = Submission.submit("s1", jam, team, "p0", content, undefined, at(30));
+          jam.refresh(at(100));
+          jam.advance("o1", "judging", at(100));
+          await r.jams.save(jam);
+          await r.teams.save(team);
+          await r.submissions.save(sub);
+        });
+      /** Key, events the winner stores (a new team is formed and joined), and the write every rival attempts. */
+      const races: [string, number, (r: Repositories, i: number) => Promise<void>][] = [
+        ["users: handle", 0, (r, i) => r.users.add(newUser(`x${i}`, "same", "participant"))],
+        ["jams: slug", 1, (r, i) => r.jams.save(Jam.schedule(`x${i}`, "o1", newJam("same"), T0))],
+        [
+          "teams: name in a jam, whatever its case",
+          2,
+          async (r, i) => {
+            const jam = await r.jams.byId("j2");
+            await r.teams.save(Team.form(`x${i}`, jam, rival(i), i % 2 ? "SAME" : "same", at(2)));
+          },
+        ],
+        [
+          "teams: active membership of a participant in a jam",
+          2,
+          async (r, i) => {
+            const jam = await r.jams.byId("j2");
+            await r.teams.save(Team.form(`x${i}`, jam, rival(0), `Team ${i}`, at(2)));
+          },
+        ],
+        [
+          "submissions: team",
+          1,
+          async (r, i) => {
+            const jam = await r.jams.byId("j3");
+            const team = (await r.teams.byId("t3"))!;
+            await r.submissions.save(
+              Submission.submit(`x${i}`, jam, team, "p0", content, undefined, at(30)),
+            );
+          },
+        ],
+        [
+          "ballots: submission and rater",
+          1,
+          async (r) => {
+            const rc = {
+              jam: await r.jams.byId("j1"),
+              submission: (await r.submissions.byId("s1"))!,
+              team: (await r.teams.byId("t1"))!,
+              rater: judge,
+              conflicted: false,
+            };
+            await r.ballots.save(Ballot.cast(rc, { fun: 5, art: 4 }, at(101)));
+          },
+        ],
+        [
+          "conflicts: submission and rater",
+          0,
+          (r, i) =>
+            r.conflicts.add({
+              id: `x${i}`,
+              submissionId: "s1",
+              raterId: "j9",
+              createdAt: at(101),
+            }),
+        ],
+        [
+          "results: jam",
+          1,
+          async (r) => r.results.save(ResultSheet.publish(await r.jams.byId("j1"), [], at(170))),
+        ],
+      ];
+      it.each(races)("%s", { timeout: 30_000 }, async (_key, events, work) => {
+        const s = await make();
+        await seed(s);
+        const before = (await s.after(0)).length;
+        let begun = 0;
+        let open: () => void = () => undefined;
+        const allBegun = new Promise<void>((resolve) => (open = resolve));
+        const outcomes = await Promise.allSettled(
+          Array.from({ length: RIVALS }, (_, i) =>
+            s.run({}, async (r) => {
+              await r.users.byId("o1");
+              begun += 1;
+              if (begun === RIVALS) open();
+              // every transaction is open before the first write
+              if (options.parallelUnits) await allBegun;
+              await work(r, i);
+            }),
+          ),
+        );
+        const lost = outcomes.flatMap((o) =>
+          o.status === "rejected" ? [o.reason as unknown] : [],
+        );
+        expect(lost).toHaveLength(RIVALS - 1);
+        for (const reason of lost)
+          expect(reason).toMatchObject({ code: "concurrent-modification" });
+        // the losers left nothing in the outbox
+        expect((await s.after(0)).length - before).toBe(events);
       });
     });
 
