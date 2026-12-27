@@ -85,20 +85,18 @@ export async function createServer(
   };
   // the cache erasure runs first; webhook delivery leaves the chain (security review m1)
   const mail = opts.smtpUrl
-    ? [
-        createSmtpNotifier({
-          url: opts.smtpUrl,
-          from: "katajam@example.test",
-          to: "organizers@example.test",
-        }),
-      ]
-    : [];
-  // e-mail goes last: a mail server that is down holds back no other notifier
+    ? createSmtpNotifier({
+        url: opts.smtpUrl,
+        from: "katajam@example.test",
+        to: "organizers@example.test",
+      })
+    : null;
+  // webhooks and e-mail only queue here: a receiver or mail server that is down stops no other event
   const dispatcher = new OutboxDispatcher(uow, [
     cachePseudonymizer,
     new LogNotifier(),
     webhooks,
-    ...mail,
+    ...(mail ? [mail] : []),
   ]);
 
   const chassis = createChassis<User>({
@@ -129,6 +127,7 @@ export async function createServer(
     ...chassis,
     close: async () => {
       await chassis.app.close();
+      await mail?.close();
       await closeStore();
     },
   };

@@ -1,6 +1,7 @@
 // Outbox dispatcher (ADR-0004): after a unit of work commits, events not yet dispatched are handed
-// to the notifiers in order and marked. In PGlite and memory it runs synchronously after the
-// response; with PostgreSQL several instances may run it (the Docker phase adds SKIP LOCKED).
+// to the notifiers in order and marked. It runs after each response, serialized within the process.
+// Nothing locks the rows across processes: with PostgreSQL run one dispatching instance, because
+// two would hand the same event over twice.
 import type { EventLog, Notifier } from "#application/ports.ts";
 
 export class OutboxDispatcher {
@@ -33,7 +34,7 @@ export class OutboxDispatcher {
   }
 }
 
-/** E-mail notifications are rendered and logged locally; SMTP (Mailpit) is a Docker-phase task. */
+/** Keeps the last 1,000 notifications in memory; `SMTP_URL` adds real e-mail (smtp.ts). */
 export class LogNotifier implements Notifier {
   readonly sent: Record<string, unknown>[] = [];
   async notify(event: Record<string, unknown>): Promise<void> {

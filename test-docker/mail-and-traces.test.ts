@@ -45,6 +45,8 @@ describe("D3: Mailpit and Jaeger", () => {
       time: "2027-03-01T12:00:00Z",
       data: { handle: "must-not-travel" },
     });
+    await notifier.idle();
+    await notifier.close();
     const list = (await (await fetch(`${url(mailpit, 8025)}/api/v1/messages`)).json()) as {
       total: number;
       messages: { ID: string; Subject: string }[];
