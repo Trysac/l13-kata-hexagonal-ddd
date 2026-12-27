@@ -18,7 +18,7 @@ flowchart LR
   dev -->|browser| demo[Browser demo<br/>static site]
   suite -->|HTTP| sys[[L13 kata<br/>hexagonal server · layered control]]
   sys -->|signed POST, CS3| hooks[(Webhook receivers<br/>test mode: captured)]
-  sys -->|e-mail log| mail[(Notification log<br/>SMTP in the Docker phase)]
+  sys -->|e-mail log| mail[(Notification log<br/>SMTP with SMTP_URL)]
 ```
 
 ## Level 2 — Containers
@@ -51,7 +51,9 @@ flowchart TB
   limits, idempotency, test-mode endpoints) and one SQL schema, so the measured variable is the
   architecture (ADR-0007).
 - The demo ships 41.6 KB gzip and runs the hexagonal core on the memory store (ADR-0006).
-- Real PostgreSQL 17, Mailpit and Jaeger are Docker-phase work (`odd/tasks/docker-phase.md`).
+- With `STORE=postgres` (control: `DATABASE_URL`) both servers run on PostgreSQL 17. `make docker-phase`
+  checks that with the acceptance suite, the port contract and the race tests, plus the mail to Mailpit
+  and the traces to Jaeger (`odd/tasks/docker-phase.md`, D1-D3).
 
 ## Level 3 — Components of the hexagonal server
 

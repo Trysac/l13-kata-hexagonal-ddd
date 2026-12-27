@@ -21,7 +21,7 @@ planning repository. Maturity: beta.
 - none
 
 ## Next step
-- D4 (`make docker-load` on a quiet machine, about an hour) and merge of `fix/cierre-57` after review.
+- D4 (`make docker-load` on a quiet machine, about an hour), then merge and tag v1.1.0 from `fix/cierre-57`.
 
 ## Blocks
 | Block | Content | Status | Verify |

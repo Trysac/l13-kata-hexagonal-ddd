@@ -3,16 +3,28 @@
 All notable changes to this kata. Versions follow semver; the KataJam contract it implements is
 pinned in `kata.config.json` (`spec-v1.0.0`).
 
-## [Unreleased]
+## [1.1.0] — 2026-12-26
 
 ### Added
-- Docker phase D1-D3: PostgreSQL 17 (`STORE=postgres`, `DATABASE_URL`), compose file, port contract on Testcontainers, SMTP notifier (`SMTP_URL`) checked against Mailpit, HTTP traces over OTLP checked against Jaeger, and the `judging-rush` load runner (D4).
+- Docker phase D1-D3: PostgreSQL 17 (`STORE=postgres`, `DATABASE_URL`), compose file, port contract on Testcontainers, SMTP notifier (`SMTP_URL`) checked against Mailpit, HTTP traces over OTLP checked against Jaeger, and the `judging-rush` load runner (D4, not run at full size yet).
+- Race tests on PostgreSQL for both implementations (`test-docker/races-postgres.test.ts`), and a port contract in which eight units compete for each unique key.
 
 ### Changed
 - `engines` asks for Node 26: the domain needs the global `Temporal`, which Node 24 does not have.
+- The load runner calls the first-vote race exact only when one rating is stored and no request got a 5xx; it keeps the answers per status. It also waits for `/healthz` before it starts.
+- ADR-0004 and the dispatcher no longer announce `SKIP LOCKED`, which was never added: one instance dispatches.
 
 ### Fixed
+- A mail server that is down no longer stops the other notifiers. Mail has its own bounded queue with retries, so webhooks and the CS5 cache erasure go on.
+- Simultaneous requests for one unique key (first vote, handle, slug, team name, membership, submission, conflict) no longer answer 500 in the hexagonal implementation: one wins, the others get 409 `concurrent-modification`.
+- Reads that arrive together when a scheduled transition is due all answer 200, and the transition and its results are published once. The control locks the jam row; the hexagonal core repeats a query that lost the race.
+- The servers survive a restart of PostgreSQL: a lost connection was an unhandled `error` event that ended the process.
 - Publishing results twice no longer raises a unique violation inside the unit of work (on PostgreSQL it aborted the whole transaction).
+
+## [1.0.3] — 2026-12-16
+
+### Security
+- Overrides for three transitive packages of the development chain (`qs`, `minimatch`, `cross-spawn`), explained in `docs/security-notes.md`. The runtime dependencies did not change.
 
 ## [1.0.2] — 2026-11-22
 
