@@ -5,14 +5,14 @@ PNPM ?= npx -y pnpm@10.34.9
 APP ?= hexagonal
 export PNPM
 
-.PHONY: help setup ci lint typecheck test mutation conformance server control demo demo-serve report validate-manifest docker-phase
+.PHONY: help setup ci lint typecheck test mutation conformance server control demo demo-serve report validate-manifest docker-phase docker-load
 
 help: ## List targets
 	@grep -hE '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*?## "}{printf "  %-20s %s\n", $$1, $$2}'
 
 setup: ## Install dependencies, the pinned Hurl (vendored spec) and the pre-push hook
 	$(PNPM) install --frozen-lockfile
-	node vendor/katajam-spec/scripts/install-tools.ts
+	@command -v hurl >/dev/null 2>&1 || node vendor/katajam-spec/scripts/install-tools.ts  # pinned binary: Windows only
 	cp hooks/pre-push .git/hooks/pre-push && chmod +x .git/hooks/pre-push
 
 ci: ## Full local gate; logs to devlog/ci.jsonl
@@ -53,5 +53,8 @@ report: ## Regenerate docs/development-report.md from devlog/
 validate-manifest: ## Validate portfolio.yaml against the portfolio-hub schema
 	node scripts/validate-manifest.ts
 
-docker-phase: ## Container tasks (needs Docker authorized by Miguel)
-	@echo "Docker phase is not authorized yet: see odd/tasks/docker-phase.md"; exit 1
+docker-phase: ## Container tasks D1-D3 (PostgreSQL 17, Testcontainers, Mailpit, Jaeger)
+	sh scripts/docker-phase.sh
+
+docker-load: ## D4: judging-rush on both implementations (about 55 min, quiet machine)
+	sh scripts/docker-load.sh
