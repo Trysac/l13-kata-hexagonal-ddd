@@ -21,6 +21,11 @@ export default tseslint.config(
     rules: { "@typescript-eslint/no-require-imports": "off" },
   },
   {
+    // k6 script (its runtime provides these)
+    files: ["load/k6/**/*.js"],
+    languageOptions: { globals: { __ENV: "readonly", __VU: "readonly" } },
+  },
+  {
     // browser script of the static site (ES5, no bundler)
     files: ["site/assets/**/*.js"],
     languageOptions: {

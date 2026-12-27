@@ -3,7 +3,8 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { PGlite } from "@electric-sql/pglite";
-import { Kysely, type ColumnType, type Generated } from "kysely";
+import { Kysely, PostgresDialect, type ColumnType, type Generated } from "kysely";
+import pg from "pg";
 import { PGliteDialect } from "./pglite-dialect.ts";
 
 type Ts = ColumnType<Date, Date | string, Date | string>;
@@ -216,3 +217,28 @@ export async function openPGlite(
 
 /** JSON columns are written as strings (see Json<T>). */
 export const json = (v: unknown): string => JSON.stringify(v);
+
+/** int8 (bigserial, count) arrives as a number, as PGlite returns it. */
+const INT8_OID = 20;
+const types: pg.CustomTypesConfig = {
+  getTypeParser: (oid, format) =>
+    oid === INT8_OID ? Number : pg.types.getTypeParser(oid, format as "text"),
+};
+
+/** Opens a PostgreSQL database (Docker phase) and applies the schema. */
+export async function openPostgres(url: string): Promise<Database> {
+  const pool = new pg.Pool({ connectionString: url, max: 10, types });
+  const db = new Kysely<DB>({ dialect: new PostgresDialect({ pool }) });
+  const migrate = async () => {
+    await pool.query(SCHEMA);
+  };
+  await migrate();
+  return {
+    db,
+    async reset() {
+      await pool.query("drop schema public cascade; create schema public;");
+      await migrate();
+    },
+    close: () => db.destroy(),
+  };
+}

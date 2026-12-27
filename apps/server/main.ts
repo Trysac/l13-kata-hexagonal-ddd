@@ -5,7 +5,8 @@ import { appliedChangeScenarios } from "#shared/kata-config.ts";
 import { createHash, randomBytes } from "node:crypto";
 import { createChassis, MemoryIdempotencyStore, type Chassis } from "#shared/chassis.ts";
 import { coverSvg } from "#shared/cover.ts";
-import { openPGlite } from "#shared/db.ts";
+import { openPGlite, openPostgres } from "#shared/db.ts";
+import { startTracing } from "#shared/tracing.ts";
 import { DEFAULT_TEST_CLOCK, TestableClock } from "#shared/time.ts";
 import type { User } from "#domain/identity/user.ts";
 import { createUseCases } from "#application/usecases.ts";
@@ -21,11 +22,16 @@ import {
   WebhookNotifier,
   type WebhookTransport,
 } from "#adapters/notifications/webhook.ts";
+import { createSmtpNotifier } from "#adapters/notifications/smtp.ts";
 
 export interface ServerOptions {
   testMode: boolean;
-  store: "pglite" | "memory";
+  store: "pglite" | "memory" | "postgres";
   dataDir?: string;
+  /** PostgreSQL URL; required with store "postgres". */
+  databaseUrl?: string;
+  /** smtp://host:port; e-mail notifications are only logged without it. */
+  smtpUrl?: string;
   clockFixed?: string | null;
   /** Overrides the webhook transport (tests); default: captured in test mode, fetch otherwise. */
   webhookTransport?: WebhookTransport;
@@ -44,7 +50,12 @@ export async function createServer(
     reset = async () => mem.reset();
     closeStore = async () => undefined;
   } else {
-    const database = await openPGlite(opts.dataDir);
+    if (opts.store === "postgres" && !opts.databaseUrl)
+      throw new Error("STORE=postgres needs DATABASE_URL");
+    const database =
+      opts.store === "postgres"
+        ? await openPostgres(opts.databaseUrl!)
+        : await openPGlite(opts.dataDir);
     uow = new SqlStore(database.db);
     reset = () => database.reset();
     closeStore = () => database.close();
@@ -73,7 +84,22 @@ export async function createServer(
     },
   };
   // the cache erasure runs first; webhook delivery leaves the chain (security review m1)
-  const dispatcher = new OutboxDispatcher(uow, [cachePseudonymizer, new LogNotifier(), webhooks]);
+  const mail = opts.smtpUrl
+    ? [
+        createSmtpNotifier({
+          url: opts.smtpUrl,
+          from: "katajam@example.test",
+          to: "organizers@example.test",
+        }),
+      ]
+    : [];
+  // e-mail goes last: a mail server that is down holds back no other notifier
+  const dispatcher = new OutboxDispatcher(uow, [
+    cachePseudonymizer,
+    new LogNotifier(),
+    webhooks,
+    ...mail,
+  ]);
 
   const chassis = createChassis<User>({
     kata: "l13-kata-hexagonal-ddd",
@@ -111,14 +137,24 @@ export async function createServer(
 if (import.meta.main) {
   const port = Number(process.env.KATAJAM_PORT ?? 21300);
   const testMode = process.env.KATAJAM_TEST_MODE === "true";
-  const store = process.env.STORE === "memory" ? "memory" : "pglite";
+  const store =
+    process.env.STORE === "memory" || process.env.STORE === "postgres"
+      ? process.env.STORE
+      : "pglite";
   const server = await createServer({
     testMode,
     store,
     clockFixed: process.env.KATAJAM_CLOCK_FIXED ?? null,
     ...(process.env.KATAJAM_PGLITE_DIR ? { dataDir: process.env.KATAJAM_PGLITE_DIR } : {}),
+    ...(process.env.DATABASE_URL ? { databaseUrl: process.env.DATABASE_URL } : {}),
+    ...(process.env.SMTP_URL ? { smtpUrl: process.env.SMTP_URL } : {}),
   });
-  await server.listen(port);
+  if (process.env.OTEL_EXPORTER_OTLP_ENDPOINT)
+    startTracing({
+      endpoint: process.env.OTEL_EXPORTER_OTLP_ENDPOINT,
+      service: "l13-hexagonal",
+    }).instrument(server.app);
+  await server.listen(port, process.env.KATAJAM_HOST);
   console.log(
     `l13 hexagonal server on http://127.0.0.1:${port} (store: ${store}, test mode: ${testMode})`,
   );

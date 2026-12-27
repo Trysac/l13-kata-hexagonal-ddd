@@ -200,7 +200,8 @@ export interface Chassis<U extends Caller> {
     handler: (ctx: Ctx<U>) => Promise<Res>,
   ): void;
   issuer(): TokenIssuer;
-  listen(port: number): Promise<void>;
+  /** Loopback unless a host is given (containers publish the port on loopback themselves). */
+  listen(port: number, host?: string): Promise<void>;
 }
 
 const SPEC_VERSION = "1.0.0";
@@ -431,8 +432,8 @@ export function createChassis<U extends Caller>(opts: ChassisOptions<U>): Chassi
     app,
     route,
     issuer: () => issuer,
-    listen: async (port: number) => {
-      await app.listen({ port, host: "127.0.0.1" });
+    listen: async (port: number, host = "127.0.0.1") => {
+      await app.listen({ port, host });
     },
   };
 }

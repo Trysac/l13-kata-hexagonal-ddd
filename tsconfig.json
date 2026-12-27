@@ -20,7 +20,9 @@
     "adapters/**/*.ts",
     "apps/**/*.ts",
     "scripts/**/*.ts",
-    "test/**/*.ts"
+    "test/**/*.ts",
+    "test-docker/**/*.ts",
+    "vitest.docker.config.ts"
   ],
   "exclude": ["apps/browser-demo/**"]
 }

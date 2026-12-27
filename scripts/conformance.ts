@@ -14,6 +14,8 @@ const { values } = parseArgs({
     app: { type: "string", default: "control" },
     suite: { type: "string", default: "base" },
     store: { type: "string", default: "pglite" },
+    // servers already listening on the same ports (docker compose, D1)
+    external: { type: "boolean", default: false },
   },
 });
 
@@ -44,8 +46,9 @@ async function start(testMode: boolean, port: number) {
   return app.close;
 }
 
-const closeTest = await start(true, ports[0]);
-const closeProd = await start(false, ports[1]);
+const none = async () => undefined;
+const closeTest = values.external ? none : await start(true, ports[0]);
+const closeProd = values.external ? none : await start(false, ports[1]);
 const spec = join(repoRoot, "vendor", "katajam-spec");
 const out = join(repoRoot, "reports", values.app!);
 mkdirSync(out, { recursive: true });

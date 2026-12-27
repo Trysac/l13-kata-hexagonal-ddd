@@ -7,7 +7,7 @@
   "type": "module",
   "packageManager": "pnpm@10.34.9+sha512.f49b5a8ea0fdedb44bb3c0c1d6575092a53c2950d95b7ad15df11f17974877a2de3a01c07e934e9b28ce716e51c09a94962c7306d09be2e1e4b18a8c8762fd32",
   "engines": {
-    "node": ">=24"
+    "node": ">=26"
   },
   "imports": {
     "#domain/*": "./packages/domain/src/*",
@@ -17,6 +17,10 @@
   },
   "dependencies": {
     "@electric-sql/pglite": "~0.5.17",
+    "@opentelemetry/api": "^1.10.0",
+    "@opentelemetry/exporter-trace-otlp-http": "^0.303.0",
+    "@opentelemetry/resources": "^3.2.0",
+    "@opentelemetry/sdk-trace": "^3.2.0",
     "ajv": "^8.20.0",
     "ajv-formats": "^3.0.1",
     "dataloader": "^2.2.3",
@@ -24,18 +28,24 @@
     "graphql": "^16.15.0",
     "graphql-yoga": "^6.1.0",
     "kysely": "~0.29.9",
+    "nodemailer": "^11.4.0",
+    "pg": "^8.23.1",
     "yaml": "^2.9.1"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
     "@stryker-mutator/core": "10.1.1",
     "@stryker-mutator/vitest-runner": "10.1.1",
+    "@testcontainers/postgresql": "^12.2.4",
     "@types/node": "^24.19.2",
+    "@types/nodemailer": "^8.0.2",
+    "@types/pg": "^8.23.1",
     "@vitest/coverage-v8": "^5.1.1",
     "dependency-cruiser": "^18.8.0",
     "eslint": "^10.15.0",
     "fast-check": "^4.10.3",
     "prettier": "^3.10.1",
+    "testcontainers": "^12.2.4",
     "typescript": "^6.0.3",
     "typescript-eslint": "^8.73.0",
     "typescript7": "npm:typescript@7.0.2",

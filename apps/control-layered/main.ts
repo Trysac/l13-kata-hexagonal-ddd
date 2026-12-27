@@ -2,7 +2,8 @@
 //   KATAJAM_TEST_MODE=true node apps/control-layered/main.ts     (port KATAJAM_PORT, default 21310)
 import { appliedChangeScenarios } from "#shared/kata-config.ts";
 import { createChassis, type Chassis, type IdempotencyStore } from "#shared/chassis.ts";
-import { openPGlite } from "#shared/db.ts";
+import { openPGlite, openPostgres } from "#shared/db.ts";
+import { startTracing } from "#shared/tracing.ts";
 import { DEFAULT_TEST_CLOCK, TestableClock } from "#shared/time.ts";
 import { idempotencyKeys, users, type UserRow } from "./repositories.ts";
 import { events, fingerprint, registerRoutes } from "./routes.ts";
@@ -12,9 +13,13 @@ import { httpPost, listDeliveries, sendPending } from "./services/webhook-delive
 export async function createControl(opts: {
   testMode: boolean;
   dataDir?: string;
+  /** PostgreSQL URL (Docker phase); PGlite without it. */
+  databaseUrl?: string;
   clockFixed?: string | null;
 }): Promise<Chassis<UserRow> & { close(): Promise<void> }> {
-  const database = await openPGlite(opts.dataDir);
+  const database = opts.databaseUrl
+    ? await openPostgres(opts.databaseUrl)
+    : await openPGlite(opts.dataDir);
   const clock = new TestableClock(opts.testMode ? (opts.clockFixed ?? DEFAULT_TEST_CLOCK) : null);
   const s: Services = { db: database.db, clock };
   const store: IdempotencyStore = {
@@ -69,7 +74,13 @@ if (import.meta.main) {
     testMode,
     clockFixed: process.env.KATAJAM_CLOCK_FIXED ?? null,
     ...(process.env.KATAJAM_PGLITE_DIR ? { dataDir: process.env.KATAJAM_PGLITE_DIR } : {}),
+    ...(process.env.DATABASE_URL ? { databaseUrl: process.env.DATABASE_URL } : {}),
   });
-  await control.listen(port);
+  if (process.env.OTEL_EXPORTER_OTLP_ENDPOINT)
+    startTracing({
+      endpoint: process.env.OTEL_EXPORTER_OTLP_ENDPOINT,
+      service: "l13-control",
+    }).instrument(control.app);
+  await control.listen(port, process.env.KATAJAM_HOST);
   console.log(`l13 layered control on http://127.0.0.1:${port} (test mode: ${testMode})`);
 }
