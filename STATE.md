@@ -21,7 +21,7 @@ planning repository. Maturity: beta.
 - none
 
 ## Next step
-- Release 1.1.1 from `fix/cierre-57` (leaderboard and simultaneous votes), then repeat D4 on it (about an hour).
+- Version 1.1.1 is prepared on `fix/cierre-57` (not pushed, not tagged): merge and tag it, then repeat D4 on it (about an hour).
 
 ## Blocks
 | Block | Content | Status | Verify |

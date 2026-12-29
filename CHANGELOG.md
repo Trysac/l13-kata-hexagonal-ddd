@@ -5,12 +5,18 @@ pinned in `kata.config.json` (`spec-v1.0.0`).
 
 ## [Unreleased]
 
+## [1.1.1] — 2026-12-29
+
 ### Fixed
 - The provisional leaderboard of the hexagonal core counts ratings in the database instead of loading every ballot with its scores. Short load runs: 45 to 117-144 requests/s, p95 6.7-7.4 s to 1.8-2.2 s (`evidence/2026-12-29/`).
 - Simultaneous votes of one rater on one submission answer 201 once and 200 for the rest, as the contract says, instead of `409 concurrent-modification` for most of them. The control had the same fault in another shape: several 201 for one rating.
 - Voting, withdrawing and declaring a conflict of interest on one submission take turns, in both implementations: a conflict never ends with the rating still stored. In the control a first vote sent with the declaration kept both.
 - A rating that is being written when judging ends is included in the final results: the close waits for it.
-- Requests in parallel with one `Idempotency-Key` perform the side effect once (`domain.md` §8); each of them performed it before.
+- Requests in parallel with one `Idempotency-Key` perform the side effect once (`domain.md` §8); in 1.1.0 several of them could perform it.
+- On PostgreSQL a request waits at most 5 s for a lock, then answers 500 `internal` and can be repeated; it waited without limit before.
+
+### Known limits
+- The idempotency store is in memory in the hexagonal core, and in both implementations the response is stored after the unit of work commits: if the process dies in between, repeating the key performs the side effect again.
 
 ## [1.1.0] — 2026-12-27
 
