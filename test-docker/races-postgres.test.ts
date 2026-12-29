@@ -208,6 +208,49 @@ describe.each(apps)("$name on PostgreSQL 17", ({ name, entry, start }) => {
     expect(both).toBe(0);
   }, 60_000);
 
+  const rating = (sid: string, token: string, init: RequestInit) =>
+    fetch(`${base}/api/v1/submissions/${sid}/ratings/me`, {
+      ...init,
+      headers: { "content-type": "application/json", authorization: `Bearer ${token}` },
+    });
+
+  it("reading a rating does not wait for the vote being written", async () => {
+    await clock("2027-03-20T12:00:00Z");
+    const sid = await firstSubmission();
+    const { accessToken, user } = await rater("read-while-voting");
+    expect(await vote(sid, accessToken)).toBe(201);
+    const release = await holdBallot(sid, user.id);
+    const voted = vote(sid, accessToken, 5);
+    try {
+      await pause();
+      const res = await rating(sid, accessToken, { signal: AbortSignal.timeout(2000) });
+      expect(res.status).toBe(200);
+    } finally {
+      await release();
+      await voted;
+    }
+  });
+
+  it("a vote that waits too long for a lock gets a 500 and can be repeated", async () => {
+    await clock("2027-03-20T12:00:00Z");
+    const sid = await firstSubmission();
+    const { accessToken, user } = await rater("stuck-voter");
+    expect(await vote(sid, accessToken)).toBe(201);
+    const release = await holdBallot(sid, user.id);
+    try {
+      const res = await rating(sid, accessToken, {
+        method: "PUT",
+        body: JSON.stringify({ scores: { fun: 5, graphics: 5, audio: 5, theme: 5 } }),
+        signal: AbortSignal.timeout(12_000),
+      });
+      expect(res.status).toBe(500);
+      expect(await res.text()).toContain("internal");
+    } finally {
+      await release();
+    }
+    expect(await vote(sid, accessToken, 5)).toBe(200);
+  });
+
   it("30 simultaneous reads at the close all get 200, with one sheet and one event", async () => {
     // a vote is still writing when judging ends: the close waits for it
     await clock("2027-03-20T12:00:00Z");
@@ -222,7 +265,10 @@ describe.each(apps)("$name on PostgreSQL 17", ({ name, entry, start }) => {
     const reads = Promise.all(
       Array.from({ length: 30 }, async () => {
         const res = await fetch(`${base}/api/v1/jams/${SLUG}/leaderboard`);
-        const body = (await res.json()) as { status?: string };
+        const body = (await res.json()) as {
+          status?: string;
+          entries: { submissionId: string; criteria: Record<string, number> }[];
+        };
         answered += 1;
         return { status: res.status, body };
       }),
@@ -258,6 +304,14 @@ describe.each(apps)("$name on PostgreSQL 17", ({ name, entry, start }) => {
       closed: 1,
     });
     expect(new Set(answers.map((a) => a.body.status))).toEqual(new Set(["final"]));
+    // the vote that held its turn is in the sheet: its means are those of the stored scores
+    const means = (await sql(
+      "select s.criterion, round(sum(b.weight * s.score)::numeric / sum(b.weight), 4)::float8 mean from ballots b join ballot_scores s using (submission_id, rater_id) where b.submission_id = $1 group by s.criterion",
+      [sid],
+    )) as { criterion: string; mean: number }[];
+    expect(answers[0]!.body.entries.find((e) => e.submissionId === sid)!.criteria).toEqual(
+      Object.fromEntries(means.map((m) => [m.criterion, m.mean])),
+    );
   });
 
   it("12 simultaneous commands for one unique key: one wins and no request gets a 5xx", async () => {

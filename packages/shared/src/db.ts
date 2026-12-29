@@ -227,7 +227,9 @@ const types: pg.CustomTypesConfig = {
 
 /** Opens a PostgreSQL database (Docker phase) and applies the schema. */
 export async function openPostgres(url: string): Promise<Database> {
-  const pool = new pg.Pool({ connectionString: url, max: 10, types });
+  // Nothing waits for a lock for ever: a stuck vote would hold back the close of its jam and fill the
+  // pool. The request that gives up answers 500 `internal`, which is not stored and can be repeated.
+  const pool = new pg.Pool({ connectionString: url, max: 10, types, lock_timeout: 5000 });
   // A lost connection is an "error" event, and Node ends the process when nobody listens. The pool drops
   // that client and opens another on the next query; a query in flight still rejects for its caller.
   // The client listener covers a connection lost while a unit of work holds it, the pool's an idle one.
