@@ -50,6 +50,11 @@ export interface UserRepository {
 
 /** `save` checks the aggregate version (409 concurrent-modification) and stores its pending events in the outbox, in the same transaction. */
 export interface JamRepository {
+  /**
+   * Keeps the jam as it is until the unit ends: saving it waits for every holder. Holders do not
+   * wait for each other. Read the jam after this call, and do not save it while holding it.
+   */
+  hold(id: string): Promise<void>;
   bySlug(slug: string): Promise<Jam | null>;
   byId(id: string): Promise<Jam>;
   /** Newest first (creation order). */
@@ -78,6 +83,11 @@ export interface SubmissionRepository {
 }
 
 export interface BallotRepository {
+  /**
+   * Makes the rating commands of one (submission, rater) pair take turns until their unit ends.
+   * Call it before reading anything they decide on. Lock order: the pair, then the jam (`hold`).
+   */
+  takeTurn(submissionId: string, raterId: string): Promise<void>;
   get(submissionId: string, raterId: string): Promise<Ballot | null>;
   ofJam(jamId: string): Promise<BallotState[]>;
   /** Ratings per submission of the jam, without loading them (provisional leaderboard). */

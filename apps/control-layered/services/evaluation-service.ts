@@ -12,12 +12,12 @@ import {
   type UserRow,
 } from "../repositories.ts";
 import { emit, type RequestContext, type Services } from "./context.ts";
-import { AI_USAGE_KEY, loadJamById, phaseIndex } from "./jam-service.ts";
+import { AI_USAGE_KEY, loadJamForRating, phaseIndex } from "./jam-service.ts";
 
 async function loadSubmission(s: Services, tx: Tx, rc: RequestContext, id: string) {
   const sub = await submissions.byId(tx, id);
   if (!sub) throw new Problem(404, "not-found", "submission not found");
-  return { sub, jam: await loadJamById(s, tx, rc, sub.jam_id) };
+  return { sub, jam: await loadJamForRating(s, tx, rc, sub.jam_id) };
 }
 
 function assertCanRate(actor: UserRow, jam: JamRow) {
@@ -47,6 +47,7 @@ export async function putRating(
   submissionId: string,
   scores: Record<string, number>,
 ) {
+  await ballots.takeTurn(tx, submissionId, actor.id);
   const { sub, jam } = await loadSubmission(s, tx, rc, submissionId);
   assertCanRate(actor, jam);
   if (await teams.everMember(tx, sub.team_id, actor.id)) {
@@ -120,6 +121,7 @@ export async function withdrawRating(
   actor: UserRow,
   submissionId: string,
 ) {
+  await ballots.takeTurn(tx, submissionId, actor.id);
   const { sub, jam } = await loadSubmission(s, tx, rc, submissionId);
   assertCanRate(actor, jam);
   if (!(await ballots.remove(tx, sub.id, actor.id)))
@@ -144,6 +146,7 @@ export async function declareConflict(
   reason: string | undefined,
 ) {
   if (actor.role === "organizer") throw new Problem(403, "forbidden", "organizers do not rate");
+  await ballots.takeTurn(tx, submissionId, actor.id);
   const { sub, jam } = await loadSubmission(s, tx, rc, submissionId);
   if (phaseIndex(jam.phase) >= phaseIndex("results"))
     throw new Problem(409, "rating-closed", `jam is ${jam.phase}`);

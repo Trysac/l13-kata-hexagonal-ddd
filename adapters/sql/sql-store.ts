@@ -2,7 +2,7 @@
 // database transaction; aggregate events are written to `outbox` inside it; every root is saved
 // with an optimistic version check (409 concurrent-modification).
 import { randomBytes } from "node:crypto";
-import type { Kysely, Transaction } from "kysely";
+import { sql, type Kysely, type Transaction } from "kysely";
 import { jsonArrayFrom } from "kysely/helpers/postgres";
 import type { User } from "#domain/identity/user.ts";
 import { Jam, type AiPolicy, type DeadlineExtension } from "#domain/jams/jam.ts";
@@ -296,8 +296,6 @@ export class SqlStore implements UnitOfWork, EventLog {
         .selectAll()
         .where("submission_id", "=", submissionId)
         .where("rater_id", "=", raterId)
-        // votes of one rater on one submission take turns: the next one reads what this one stored
-        .forUpdate()
         .executeTakeFirst();
       if (!b) return null;
       const scores = await tx
@@ -317,6 +315,11 @@ export class SqlStore implements UnitOfWork, EventLog {
         version: b.version,
       };
     };
+
+    // Advisory locks until the end of the transaction. Waiters queue, so the close of a jam is not
+    // overtaken for ever by new votes, as it could be with `for share` on the row.
+    const lockPhase = (jamId: string) =>
+      sql`select pg_advisory_xact_lock(hashtextextended(${`phase|${jamId}`}, 0))`.execute(tx);
 
     return {
       users: {
@@ -365,6 +368,10 @@ export class SqlStore implements UnitOfWork, EventLog {
         },
       },
       jams: {
+        hold: async (id) =>
+          void (await sql`select pg_advisory_xact_lock_shared(hashtextextended(${`phase|${id}`}, 0))`.execute(
+            tx,
+          )),
         bySlug: (slug) => loadJam("slug", slug),
         byId: async (id) => {
           const jam = await loadJam("id", id);
@@ -386,6 +393,7 @@ export class SqlStore implements UnitOfWork, EventLog {
         },
         save: async (jam) => {
           const s = jam.state;
+          if (jam.version > 0) await lockPhase(s.id);
           await versioned(
             jam,
             async () => {
@@ -648,6 +656,10 @@ export class SqlStore implements UnitOfWork, EventLog {
         },
       },
       ballots: {
+        takeTurn: async (submissionId, raterId) =>
+          void (await sql`select pg_advisory_xact_lock(hashtextextended(${`rating|${submissionId}|${raterId}`}, 0))`.execute(
+            tx,
+          )),
         get: async (submissionId, raterId) => {
           const st = await ballotState(submissionId, raterId);
           return st ? Ballot.rehydrate(st) : null;

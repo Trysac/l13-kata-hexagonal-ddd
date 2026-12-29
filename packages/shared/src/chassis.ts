@@ -278,6 +278,19 @@ export function createChassis<U extends Caller>(opts: ChassisOptions<U>): Chassi
     return user; // reads: invalid token = anonymous (domain.md §2)
   };
 
+  // Keys being handled right now (§8): a second request with one waits, then replays what the first
+  // stored. In process memory: one instance serves, as with the outbox dispatcher (ADR-0004).
+  const inFlight = new Map<string, Promise<void>>();
+  const reserve = async (scope: string): Promise<() => void> => {
+    for (let running = inFlight.get(scope); running; running = inFlight.get(scope)) await running;
+    let done!: () => void;
+    inFlight.set(scope, new Promise<void>((resolve) => (done = resolve)));
+    return () => {
+      inFlight.delete(scope);
+      done();
+    };
+  };
+
   const route: Chassis<U>["route"] = (method, url, ro, handler) => {
     app.route({
       method,
@@ -323,34 +336,39 @@ export function createChassis<U extends Caller>(opts: ChassisOptions<U>): Chassi
         const store = opts.idempotency();
         const scope = `${user?.id ?? "anonymous"}|${method}|${path}|${key}`;
         const hash = createHash("sha256").update(raw).digest("hex");
-        const hit = await store.get(scope);
-        if (hit && Date.now() - hit.at < IDEMPOTENCY_TTL_MS) {
-          if (hit.hash !== hash)
-            throw new Problem(
-              422,
-              "idempotency-mismatch",
-              "this Idempotency-Key was used with a different body",
-            );
-          return send({
-            ...hit.res,
-            headers: { ...hit.res.headers, "idempotency-replayed": "true" },
-          });
-        }
+        const release = await reserve(scope);
         try {
-          const res = await handler(ctx);
-          if (ro.storeResponse?.(ctx, res) ?? true)
-            await store.put(scope, { hash, res, at: Date.now() });
-          return send(res);
-        } catch (e) {
-          if (e instanceof Problem && e.status < 500 && !NEVER_STORED.has(e.code)) {
-            const res = {
-              status: e.status,
-              body: problemBody(e, path),
-              headers: { "content-type": "application/problem+json", ...e.headers },
-            };
-            await store.put(scope, { hash, res, at: Date.now() });
+          const hit = await store.get(scope);
+          if (hit && Date.now() - hit.at < IDEMPOTENCY_TTL_MS) {
+            if (hit.hash !== hash)
+              throw new Problem(
+                422,
+                "idempotency-mismatch",
+                "this Idempotency-Key was used with a different body",
+              );
+            return send({
+              ...hit.res,
+              headers: { ...hit.res.headers, "idempotency-replayed": "true" },
+            });
           }
-          throw e;
+          try {
+            const res = await handler(ctx);
+            if (ro.storeResponse?.(ctx, res) ?? true)
+              await store.put(scope, { hash, res, at: Date.now() });
+            return send(res);
+          } catch (e) {
+            if (e instanceof Problem && e.status < 500 && !NEVER_STORED.has(e.code)) {
+              const res = {
+                status: e.status,
+                body: problemBody(e, path),
+                headers: { "content-type": "application/problem+json", ...e.headers },
+              };
+              await store.put(scope, { hash, res, at: Date.now() });
+            }
+            throw e;
+          }
+        } finally {
+          release();
         }
       },
     });

@@ -173,6 +173,24 @@ export async function loadJamById(
   return refresh(s, tx, rc, await jams.byId(tx, id));
 }
 
+/**
+ * The jam a rating command decides on. Due transitions are applied first; then the phase is held and
+ * read again, so the jam cannot close between this read and the commit. Lock order: the rating pair,
+ * then the phase.
+ */
+export async function loadJamForRating(
+  s: Services,
+  tx: Tx,
+  rc: RequestContext,
+  id: string,
+): Promise<JamRow> {
+  await loadJamById(s, tx, rc, id);
+  await jams.hold(tx, id);
+  const jam = await jams.byId(tx, id);
+  // judging ended between the two reads: refuse the command; the next read publishes
+  return dueTransition(jam, s.clock.now())?.to === "results" ? { ...jam, phase: "results" } : jam;
+}
+
 /** The scheduled transition due now, if any. */
 function dueTransition(
   jam: JamRow,

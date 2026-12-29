@@ -96,3 +96,120 @@ describe("units that lose a race", () => {
     expect(uow.units).toBe(1);
   });
 });
+
+/** Records, per unit, the order in which the repositories are asked. */
+class TracedStore extends ContestedStore {
+  calls: string[] = [];
+  override run<T>(ctx: UnitContext, work: (r: Repositories) => Promise<T>): Promise<T> {
+    return super.run(ctx, (r) => {
+      const traced = Object.fromEntries(
+        Object.entries(r).map(([name, repo]) => [
+          name,
+          Object.fromEntries(
+            Object.entries(repo as Record<string, (...a: unknown[]) => unknown>).map(([m, f]) => [
+              m,
+              (...args: unknown[]) => {
+                this.calls.push(`${name}.${m}`);
+                return f(...args);
+              },
+            ]),
+          ),
+        ]),
+      );
+      return work(traced as unknown as Repositories);
+    });
+  }
+}
+
+/** A jam in judging with one submission, and a participant outside its team. */
+async function judging() {
+  const uow = new TracedStore();
+  let id = 0;
+  let now = Temporal.Instant.from("2027-03-01T12:00:00Z");
+  const uc = createUseCases({
+    uow,
+    clock: { now: () => now },
+    ids: { next: (prefix) => `${prefix}_${++id}` },
+    secrets: { generate: () => "s".repeat(32) },
+    hasher: { sha256Hex: (text) => text },
+    cover: () => null,
+  });
+  const ana = newUser("p1", "ana", "participant");
+  const bo = newUser("p2", "bob", "participant");
+  for (const user of [olga, ana, bo]) await uow.run({}, (r) => r.users.add(user));
+  await uc.createJam({}, olga, {
+    slug: "rated",
+    title: "Rated",
+    theme: "Echoes",
+    timeZone: "UTC",
+    criteria: [{ key: "fun", name: "Fun", weight: 1 }],
+    schedule: {
+      startsAt: Temporal.Instant.from("2027-03-02T12:00:00Z"),
+      submissionDeadline: Temporal.Instant.from("2027-03-04T12:00:00Z"),
+      judgingEndsAt: Temporal.Instant.from("2027-03-08T12:00:00Z"),
+    },
+  });
+  await uc.transition({}, olga, "rated", "registration");
+  const team = await uc.formTeam({}, ana, "rated", "Foxes");
+  now = Temporal.Instant.from("2027-03-03T12:00:00Z");
+  const { submission } = await uc.putSubmission({}, ana, "rated", team.id, {
+    title: "Fox",
+    buildUrl: "https://b.example.test",
+    sourceUrl: "https://c.example.test",
+    aiDeclaration: { used: false, tools: [] },
+  });
+  now = Temporal.Instant.from("2027-03-05T12:00:00Z");
+  await uc.transition({}, olga, "rated", "judging");
+  uow.units = 0;
+  uow.calls = [];
+  const cast = () => uc.castRating({}, bo, submission.id, { fun: 4 });
+  return { uow, uc, bo, submissionId: submission.id, cast };
+}
+
+const ratingEvents = async (uow: MemoryStore) =>
+  (await uow.after(0)).filter((e) => String(e.event.type).includes("RatingCast")).length;
+
+describe("casting a rating", () => {
+  it("a lost race runs again and leaves one event", async () => {
+    const { uow, cast } = await judging();
+    uow.conflicts = 1;
+    expect((await cast()).created).toBe(true);
+    expect(uow.units).toBe(2);
+    expect(await ratingEvents(uow)).toBe(1);
+  });
+
+  it("gives up after five units and leaves no event", async () => {
+    const { uow, cast } = await judging();
+    uow.conflicts = 100;
+    await expect(cast()).rejects.toMatchObject({ code: "concurrent-modification" });
+    expect(uow.units).toBe(5);
+    expect(await ratingEvents(uow)).toBe(0);
+  });
+
+  const commands = {
+    cast: (j: Awaited<ReturnType<typeof judging>>) => j.cast(),
+    withdraw: async (j: Awaited<ReturnType<typeof judging>>) => {
+      await j.cast();
+      j.uow.calls = [];
+      await j.uc.withdrawRating({}, j.bo, j.submissionId);
+    },
+    conflict: (j: Awaited<ReturnType<typeof judging>>) =>
+      j.uc.declareConflict({}, j.bo, j.submissionId, undefined),
+  };
+  it.each(Object.entries(commands))(
+    "%s takes its turn before reading, and reads the phase it decides on while holding it",
+    async (_name, command) => {
+      const j = await judging();
+      await command(j);
+      const calls = j.uow.calls;
+      expect(calls[0]).toBe("ballots.takeTurn");
+      const held = calls.indexOf("jams.hold");
+      expect(held).toBeGreaterThan(0);
+      expect(calls.indexOf("jams.byId", held)).toBeGreaterThan(held);
+      for (const read of ["ballots.get", "conflicts.exists"]) {
+        const at = calls.indexOf(read);
+        if (at >= 0) expect(at).toBeGreaterThan(held);
+      }
+    },
+  );
+});

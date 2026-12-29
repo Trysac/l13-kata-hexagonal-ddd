@@ -114,14 +114,127 @@ describe.each(apps)("$name on PostgreSQL 17", ({ name, entry, start }) => {
     expect(outcome.statuses).toEqual({ "201": 1, "200": 49 });
   });
 
+  const rater = async (handle: string) => {
+    const res = await post("/api/v1/auth/demo-token", { role: "participant", handle });
+    return (await res.json()) as { accessToken: string; user: { id: string } };
+  };
+  const firstSubmission = async () => {
+    const res = await fetch(`${base}/api/v1/jams/${SLUG}/submissions?limit=1`);
+    return ((await res.json()) as { data: { id: string }[] }).data[0]!.id;
+  };
+  const vote = async (sid: string, token: string, score = 3) => {
+    const res = await fetch(`${base}/api/v1/submissions/${sid}/ratings/me`, {
+      method: "PUT",
+      headers: { "content-type": "application/json", authorization: `Bearer ${token}` },
+      body: JSON.stringify({ scores: { fun: score, graphics: score, audio: score, theme: score } }),
+    });
+    await res.arrayBuffer();
+    return res.status;
+  };
+  const conflict = async (sid: string, token: string) => {
+    const res = await fetch(`${base}/api/v1/conflicts`, {
+      method: "POST",
+      headers: { "content-type": "application/json", authorization: `Bearer ${token}` },
+      body: JSON.stringify({ submissionId: sid }),
+    });
+    await res.arrayBuffer();
+    return res.status;
+  };
+  const sql = async (text: string, params: unknown[]) => {
+    const client = new pg.Client({ connectionString: url });
+    await client.connect();
+    const { rows } = await client.query(text, params);
+    await client.end();
+    return rows;
+  };
+  const stored = async (sid: string, user: string) =>
+    (await sql("select 1 from ballots where submission_id = $1 and rater_id = $2", [sid, user]))
+      .length;
+  /** Locks one ballot row from outside, so the request that writes it waits until the release. */
+  const holdBallot = async (sid: string, user: string) => {
+    const client = new pg.Client({ connectionString: url });
+    await client.connect();
+    await client.query("begin");
+    await client.query(
+      "select 1 from ballots where submission_id = $1 and rater_id = $2 for update",
+      [sid, user],
+    );
+    return async () => {
+      await client.query("commit");
+      await client.end();
+    };
+  };
+  const pause = () => new Promise((r) => setTimeout(r, 400));
+
+  it("25 bursts of 10 identical first votes: one 201 and nine 200 each time", async () => {
+    await clock("2027-03-20T12:00:00Z");
+    const sid = await firstSubmission();
+    const bad: string[] = [];
+    for (let burst = 0; burst < 25; burst++) {
+      const { accessToken } = await rater(`burst-${burst}`);
+      const got = tally(
+        await Promise.all(Array.from({ length: 10 }, () => vote(sid, accessToken))),
+      );
+      if (got["201"] !== 1 || got["200"] !== 9) bad.push(JSON.stringify(got));
+    }
+    expect(bad).toEqual([]);
+  }, 60_000);
+
+  it("a vote queued behind a conflict of interest is refused and leaves no rating", async () => {
+    await clock("2027-03-20T12:00:00Z");
+    const sid = await firstSubmission();
+    const { accessToken, user } = await rater("conflicted-voter");
+    expect(await vote(sid, accessToken)).toBe(201);
+    const release = await holdBallot(sid, user.id);
+    const declared = conflict(sid, accessToken);
+    await pause();
+    const voted = vote(sid, accessToken, 5);
+    await pause();
+    await release();
+    expect([await declared, await voted]).toEqual([201, 403]);
+    expect(await stored(sid, user.id)).toBe(0);
+  });
+
+  it("a first vote and a conflict at once never leave both", async () => {
+    await clock("2027-03-20T12:00:00Z");
+    const sid = await firstSubmission();
+    let both = 0;
+    for (let i = 0; i < 40; i++) {
+      const { accessToken, user } = await rater(`first-and-conflict-${i}`);
+      const [declared] = await Promise.all([conflict(sid, accessToken), vote(sid, accessToken)]);
+      expect(declared).toBe(201);
+      both += await stored(sid, user.id);
+    }
+    expect(both).toBe(0);
+  }, 60_000);
+
   it("30 simultaneous reads at the close all get 200, with one sheet and one event", async () => {
+    // a vote is still writing when judging ends: the close waits for it
+    await clock("2027-03-20T12:00:00Z");
+    const sid = await firstSubmission();
+    const late = await rater("late-voter");
+    expect(await vote(sid, late.accessToken)).toBe(201);
+    const release = await holdBallot(sid, late.user.id);
+    const voted = vote(sid, late.accessToken, 5);
+    await pause();
     await clock("2027-03-26T12:00:00Z");
-    const answers = await Promise.all(
+    let answered = 0;
+    const reads = Promise.all(
       Array.from({ length: 30 }, async () => {
         const res = await fetch(`${base}/api/v1/jams/${SLUG}/leaderboard`);
-        return { status: res.status, body: (await res.json()) as { status?: string } };
+        const body = (await res.json()) as { status?: string };
+        answered += 1;
+        return { status: res.status, body };
       }),
     );
+    await pause();
+    const answeredWhileVoting = answered;
+    await release();
+    const answers = await reads;
+    expect({ answeredWhileVoting, vote: await voted }).toEqual({
+      answeredWhileVoting: 0,
+      vote: 200,
+    });
     const client = new pg.Client({ connectionString: url });
     await client.connect();
     const one = async (text: string) =>

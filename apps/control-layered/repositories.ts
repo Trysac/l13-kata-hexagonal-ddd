@@ -159,12 +159,19 @@ export const jams = {
         .onConflict((oc) => oc.doNothing())
         .executeTakeFirst(),
     ),
-  setPhase: (tx: Tx, id: string, phase: string, at: Date) =>
-    tx
+  /** Keeps the phase until the transaction ends: `setPhase` waits for every holder. */
+  hold: async (tx: Tx, id: string) =>
+    void (await sql`select pg_advisory_xact_lock_shared(hashtextextended(${`phase|${id}`}, 0))`.execute(
+      tx,
+    )),
+  setPhase: async (tx: Tx, id: string, phase: string, at: Date) => {
+    await sql`select pg_advisory_xact_lock(hashtextextended(${`phase|${id}`}, 0))`.execute(tx);
+    await tx
       .updateTable("jams")
       .set((eb) => ({ phase, last_transition_at: at, version: eb("version", "+", 1) }))
       .where("id", "=", id)
-      .execute(),
+      .execute();
+  },
   /** CS4 */
   extend: (tx: Tx, id: string, deadline: Date, judgingEndsAt: Date, list: JamExtensionRow[]) =>
     tx
@@ -421,6 +428,11 @@ export const submissions = {
 
 // ---------------------------------------------------------------- ballots and conflicts
 export const ballots = {
+  /** Rating commands of one (submission, rater) pair take turns until their transaction ends. */
+  takeTurn: async (tx: Tx, submissionId: string, raterId: string) =>
+    void (await sql`select pg_advisory_xact_lock(hashtextextended(${`rating|${submissionId}|${raterId}`}, 0))`.execute(
+      tx,
+    )),
   get: (tx: Tx, submissionId: string, raterId: string) =>
     tx
       .selectFrom("ballots")

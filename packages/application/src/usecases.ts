@@ -114,6 +114,19 @@ export function createUseCases(d: Dependencies) {
     }
   }
 
+  /**
+   * The jam a rating command decides on. The due transitions are applied first; then the jam is held
+   * and read again, so it cannot close between this read and the commit. A transition that came due
+   * in between is applied to the copy only: it refuses the command, and the next read stores it.
+   */
+  async function jamForRating(r: Repositories, jamId: string): Promise<Jam> {
+    await loadJam(r, await r.jams.byId(jamId));
+    await r.jams.hold(jamId);
+    const jam = await r.jams.byId(jamId);
+    jam.refresh(clock.now());
+    return jam;
+  }
+
   async function publishResults(r: Repositories, jam: Jam, at: Temporal.Instant): Promise<void> {
     const ballots = await r.ballots.ofJam(jam.id);
     const subs = await r.submissions.ofJam(jam.id);
@@ -419,9 +432,10 @@ export function createUseCases(d: Dependencies) {
     // ---------------------------------------------------------------- evaluation (I6)
     async castRating(ctx: UnitContext, actor: User, submissionId: string, scores: Scores) {
       return retrying(ctx, async (r) => {
+        await r.ballots.takeTurn(submissionId, actor.id);
         const submission = await r.submissions.byId(submissionId);
         if (!submission) throw notFound("submission");
-        const jam = await loadJam(r, await r.jams.byId(submission.state.jamId));
+        const jam = await jamForRating(r, submission.state.jamId);
         authorize(actor, "rating.cast");
         const team = (await r.teams.byId(submission.state.teamId))!;
         const rc = {
@@ -452,9 +466,10 @@ export function createUseCases(d: Dependencies) {
 
     async withdrawRating(ctx: UnitContext, actor: User, submissionId: string) {
       return uow.run(ctx, async (r) => {
+        await r.ballots.takeTurn(submissionId, actor.id);
         const submission = await r.submissions.byId(submissionId);
         if (!submission) throw notFound("submission");
-        const jam = await loadJam(r, await r.jams.byId(submission.state.jamId));
+        const jam = await jamForRating(r, submission.state.jamId);
         assertCanWithdraw(jam, actor);
         authorize(actor, "rating.withdraw");
         const ballot = await r.ballots.get(submissionId, actor.id);
@@ -472,9 +487,10 @@ export function createUseCases(d: Dependencies) {
     ) {
       authorize(actor, "conflict.declare");
       return uow.run(ctx, async (r) => {
+        await r.ballots.takeTurn(submissionId, actor.id);
         const submission = await r.submissions.byId(submissionId);
         if (!submission) throw notFound("submission");
-        const jam = await loadJam(r, await r.jams.byId(submission.state.jamId));
+        const jam = await jamForRating(r, submission.state.jamId);
         const now = clock.now();
         const conflict = newConflict(
           ids.next("coi"),

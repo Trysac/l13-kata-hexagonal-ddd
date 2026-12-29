@@ -193,6 +193,7 @@ export class MemoryStore implements UnitOfWork, EventLog {
         },
       },
       jams: {
+        hold: async () => undefined,
         bySlug: async (slug) => {
           const row = [...t.jams.values()].find((j) => j.state.slug === slug);
           return row ? Jam.rehydrate(copy(row.state)) : null;
@@ -303,6 +304,8 @@ export class MemoryStore implements UnitOfWork, EventLog {
         },
       },
       ballots: {
+        // units already run one at a time (see `run`)
+        takeTurn: async () => undefined,
         get: async (submissionId, raterId) => {
           const s = t.ballots.get(`${submissionId}|${raterId}`);
           return s ? Ballot.rehydrate(copy(s)) : null;
