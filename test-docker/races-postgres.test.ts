@@ -76,7 +76,7 @@ describe.each(apps)("$name on PostgreSQL 17", ({ name, entry, start }) => {
   }, 120_000);
   afterAll(async () => void (await server?.close()));
 
-  it("50 simultaneous first votes store one rating and answer no 5xx", async () => {
+  it("50 simultaneous first votes store one rating: one 201, the rest 200", async () => {
     await clock("2027-03-20T12:00:00Z");
     const ratings = async () =>
       (
@@ -110,6 +110,8 @@ describe.each(apps)("$name on PostgreSQL 17", ({ name, entry, start }) => {
     const outcome = { stored: (await ratings()) - before, statuses: tally(statuses) };
     console.log(`${name} first vote`, JSON.stringify(outcome));
     expect(raceExact([outcome]), JSON.stringify(outcome)).toBe(true);
+    // domain.md §6: PUT casts (201) or replaces (200); a vote that lost the race replaces
+    expect(outcome.statuses).toEqual({ "201": 1, "200": 49 });
   });
 
   it("30 simultaneous reads at the close all get 200, with one sheet and one event", async () => {

@@ -315,6 +315,13 @@ export class MemoryStore implements UnitOfWork, EventLog {
           );
           return [...t.ballots.values()].filter((b) => subs.has(b.submissionId)).map(copy);
         },
+        countsOfJam: async (jamId) => {
+          const counts = new Map<string, number>();
+          for (const b of t.ballots.values())
+            if (t.submissions.get(b.submissionId)?.state.jamId === jamId)
+              counts.set(b.submissionId, (counts.get(b.submissionId) ?? 0) + 1);
+          return counts;
+        },
         save: async (ballot) => {
           const key = `${ballot.state.submissionId}|${ballot.state.raterId}`;
           checkVersion(t.ballots.get(key)?.version, ballot);

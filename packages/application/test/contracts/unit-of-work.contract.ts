@@ -360,6 +360,8 @@ export function portContract(
         expect(b.state.scores).toEqual({ fun: 3, art: 3 });
         expect(b.state.weight).toBe(2);
         expect(await r.ballots.ofJam("j1")).toHaveLength(1);
+        expect(await r.ballots.countsOfJam("j1")).toEqual(new Map([["s1", 1]]));
+        expect(await r.ballots.countsOfJam("j2")).toEqual(new Map());
         await r.conflicts.add({ id: "c1", submissionId: "s1", raterId: "j9", createdAt: at(103) });
         expect(await r.conflicts.exists("s1", "j9")).toBe(true);
         await r.ballots.remove(b);

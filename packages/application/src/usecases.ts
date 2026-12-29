@@ -76,11 +76,12 @@ export function createUseCases(d: Dependencies) {
   const { uow, clock, ids } = d;
 
   /**
-   * Runs a unit the caller did not mean as a write. Reading a jam applies the transitions due now, so
-   * two reads can compete for the same one; the loser starts again and finds it applied. Commands are
-   * not repeated: their caller gets the 409 and decides on the state it can now read.
+   * Runs a unit again when it loses an optimistic race. For reads (reading a jam applies the
+   * transitions due now, so two reads can compete for one) and for casting a rating, a PUT that
+   * creates or replaces (domain.md §6): the loser finds the vote stored and replaces it. Other
+   * commands are not repeated: their caller gets the 409 and decides on the state it can now read.
    */
-  async function query<T>(ctx: UnitContext, work: (r: Repositories) => Promise<T>): Promise<T> {
+  async function retrying<T>(ctx: UnitContext, work: (r: Repositories) => Promise<T>): Promise<T> {
     for (let attempt = 1; ; attempt++) {
       try {
         return await uow.run(ctx, work);
@@ -168,7 +169,7 @@ export function createUseCases(d: Dependencies) {
       handle: string,
       judgeType?: JudgeType,
     ): Promise<User> {
-      return query(ctx, async (r) => {
+      return retrying(ctx, async (r) => {
         const existing = await r.users.byHandle(handle);
         // refuses a pseudonym even when the lookup found its deleted holder (code review B1)
         claimHandle(handle, existing, role, judgeType);
@@ -232,13 +233,13 @@ export function createUseCases(d: Dependencies) {
     },
 
     async getJam(ctx: UnitContext, viewer: User | null, slug: string) {
-      return query(ctx, async (r) =>
+      return retrying(ctx, async (r) =>
         jamView(await loadJam(r, await r.jams.bySlug(slug)), viewer?.id ?? null),
       );
     },
 
     async listJams(ctx: UnitContext, viewer: User | null, afterKey: string | null, limit: number) {
-      return query(ctx, async (r) => {
+      return retrying(ctx, async (r) => {
         const page = await r.jams.page(afterKey, limit);
         const items = [];
         for (const jam of page.items)
@@ -373,7 +374,7 @@ export function createUseCases(d: Dependencies) {
     },
 
     async getSubmission(ctx: UnitContext, id: string) {
-      return query(ctx, async (r) => {
+      return retrying(ctx, async (r) => {
         const sub = await r.submissions.byId(id);
         if (!sub) throw notFound("submission");
         return subView(r, sub, await loadJam(r, await r.jams.byId(sub.state.jamId)));
@@ -382,7 +383,7 @@ export function createUseCases(d: Dependencies) {
 
     /** Submission with its team and member handles in one unit (the "submission detail" screen). */
     async submissionDetail(ctx: UnitContext, id: string) {
-      return query(ctx, async (r) => {
+      return retrying(ctx, async (r) => {
         const sub = await r.submissions.byId(id);
         if (!sub) return null;
         const jam = await loadJam(r, await r.jams.byId(sub.state.jamId));
@@ -404,7 +405,7 @@ export function createUseCases(d: Dependencies) {
     },
 
     async listSubmissions(ctx: UnitContext, slug: string, afterKey: string | null, limit: number) {
-      return query(ctx, async (r) => {
+      return retrying(ctx, async (r) => {
         const jam = await loadJam(r, await r.jams.bySlug(slug));
         const page = await r.submissions.page(jam.id, afterKey, limit);
         return {
@@ -417,7 +418,7 @@ export function createUseCases(d: Dependencies) {
 
     // ---------------------------------------------------------------- evaluation (I6)
     async castRating(ctx: UnitContext, actor: User, submissionId: string, scores: Scores) {
-      return uow.run(ctx, async (r) => {
+      return retrying(ctx, async (r) => {
         const submission = await r.submissions.byId(submissionId);
         if (!submission) throw notFound("submission");
         const jam = await loadJam(r, await r.jams.byId(submission.state.jamId));
@@ -545,7 +546,7 @@ export function createUseCases(d: Dependencies) {
 
     // ---------------------------------------------------------------- results (I7, I8)
     async leaderboard(ctx: UnitContext, slug: string) {
-      return query(ctx, async (r) => {
+      return retrying(ctx, async (r) => {
         const jam = await loadJam(r, await r.jams.bySlug(slug));
         const sheet = await r.results.get(jam.id);
         if (sheet)
@@ -555,7 +556,7 @@ export function createUseCases(d: Dependencies) {
             publishedAt: instant(sheet.state.publishedAt),
             entries: sheet.state.entries,
           };
-        const ballots = await r.ballots.ofJam(jam.id);
+        const counts = await r.ballots.countsOfJam(jam.id);
         const subs = await r.submissions.ofJam(jam.id);
         const teams = new Map(
           (await r.teams.byIds(subs.map((x) => x.state.teamId))).map((t) => [t.id, t.state.name]),
@@ -563,7 +564,7 @@ export function createUseCases(d: Dependencies) {
         const rows = subs.map((sub) => ({
           sub,
           teamName: teams.get(sub.state.teamId)!,
-          n: ballots.filter((b) => b.submissionId === sub.id).length,
+          n: counts.get(sub.id) ?? 0,
         }));
         rows.sort(
           (a, b) =>

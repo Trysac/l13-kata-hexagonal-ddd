@@ -296,6 +296,8 @@ export class SqlStore implements UnitOfWork, EventLog {
         .selectAll()
         .where("submission_id", "=", submissionId)
         .where("rater_id", "=", raterId)
+        // votes of one rater on one submission take turns: the next one reads what this one stored
+        .forUpdate()
         .executeTakeFirst();
       if (!b) return null;
       const scores = await tx
@@ -690,6 +692,18 @@ export class SqlStore implements UnitOfWork, EventLog {
           }
           return [...map.values()];
         },
+        countsOfJam: async (jamId) =>
+          new Map(
+            (
+              await tx
+                .selectFrom("ballots")
+                .innerJoin("submissions", "submissions.id", "ballots.submission_id")
+                .select(["ballots.submission_id", (eb) => eb.fn.countAll().as("n")])
+                .where("submissions.jam_id", "=", jamId)
+                .groupBy("ballots.submission_id")
+                .execute()
+            ).map((r) => [r.submission_id, Number(r.n)]),
+          ),
         save: async (ballot) => {
           const s = ballot.state;
           await versioned(

@@ -80,6 +80,8 @@ export interface SubmissionRepository {
 export interface BallotRepository {
   get(submissionId: string, raterId: string): Promise<Ballot | null>;
   ofJam(jamId: string): Promise<BallotState[]>;
+  /** Ratings per submission of the jam, without loading them (provisional leaderboard). */
+  countsOfJam(jamId: string): Promise<ReadonlyMap<string, number>>;
   save(ballot: Ballot): Promise<void>;
   /** Removes the ballot and stores its pending events (the withdrawal). */
   remove(ballot: Ballot): Promise<void>;
