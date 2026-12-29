@@ -23,6 +23,26 @@ These are comparisons, not replacements for the full run: with fewer stored rati
 The full D4 run has not been repeated on the fixed code. The load profile's gate (p95 < 500 ms) was not
 met by either implementation, in the full run or in the short ones.
 
+The control figures above are one or two short runs: they do not show which implementation is faster.
+
+## Cost of the locks that close the review findings
+
+The fixes above (`66efa8a`) against the same code plus the rating locks, same conditions, alternating, two
+runs each.
+
+| Code | Run 1 | Run 2 | 50 identical first votes |
+| --- | --- | --- | --- |
+| Hexagonal without locks | 147.3 req/s, p95 1.84 s | 123.3 req/s, p95 2.57 s | 201 once, 200 for 49 |
+| Hexagonal with locks | 123.0 req/s, p95 2.57 s | 140.1 req/s, p95 2.24 s | 201 once, 200 for 49 |
+| Control without locks | 109.6 req/s, p95 2.40 s | 93.2 req/s, p95 3.08 s | 201 six and eight times |
+| Control with locks | 95.1 req/s, p95 2.69 s | 90.3 req/s, p95 3.09 s | 201 once, 200 for 49 |
+
+The spread between two runs of the same code is as large as the difference between the codes: no cost can be
+told apart from the noise at this size. The locks are per (submission, rater) pair, plus a shared one per
+jam that only the close takes exclusively, so votes of different raters do not wait for each other.
+`test-docker/races-postgres.test.ts` covers, on both implementations: 25 bursts of identical first votes, a
+vote queued behind a conflict, 40 votes sent with a conflict, and a vote in flight when judging ends.
+
 ## Causes
 
 - The provisional leaderboard loaded every ballot of the jam, with its scores, to count them: in one
@@ -31,5 +51,5 @@ met by either implementation, in the full run or in the short ones.
 - Simultaneous votes of one rater read the same ballot version and the losers got `409
   concurrent-modification`, a code that is not in the contract's catalogue. `PUT ratings/me` casts
   (201) or replaces (200) (`vendor/katajam-spec/docs/spec/domain.md` §6); the contract allows 409 for
-  concurrent requests only when they share an `Idempotency-Key` (§8). The vote now locks the ballot
-  row, and the one that loses the race for the first insert runs again and replaces it.
+  concurrent requests only when they share an `Idempotency-Key` (§8). The rating commands of one
+  (submission, rater) pair now take turns, with an advisory lock taken before anything is read.
