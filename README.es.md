@@ -213,7 +213,11 @@ El p95 bajo carga, la RSS, el arranque en frío y el tamaño de imagen esperan a
 `make docker-phase` (2026-12-26, Linux): la suite de aceptación completa pasa en ambas
 implementaciones sobre PostgreSQL 17 (compose), el contrato de puertos pasa sobre PostgreSQL con
 Testcontainers, el notificador SMTP entrega a Mailpit y las trazas HTTP llegan a Jaeger.
-`make docker-load` ejecuta la carga `judging-rush` (D4). Estado y cifras:
+`make docker-load` ejecuta la carga `judging-rush` (D4). Ejecutada completa sobre v1.1.0 (2026-12-29, 200
+usuarios, mediana de cinco ejecuciones de 5 minutos): control por capas 142 peticiones/s, p95 1,79 s;
+hexagonal 26,5 peticiones/s, p95 13,2 s. La causa está corregida después de v1.1.0: en ejecuciones de 40 s el
+lado hexagonal pasó de 45 a 117-144 peticiones/s y el p95 de 6,7-7,4 s a 1,8-2,2 s; la ejecución completa no
+se ha repetido ([`evidence/2026-12-29/`](evidence/2026-12-29/README.md)). Estado y cifras:
 [`odd/tasks/docker-phase.md`](odd/tasks/docker-phase.md).
 
 ## Más

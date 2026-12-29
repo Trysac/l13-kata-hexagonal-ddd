@@ -1,0 +1,311 @@
+{
+  "profile": "judging-rush",
+  "vus": 200,
+  "duration": "5m",
+  "runs": 5,
+  "control": {
+    "medianRps": 141.9,
+    "medianP50Ms": 1521.51,
+    "medianP95Ms": 1794.28,
+    "medianP99Ms": 2612.31,
+    "maxErrorRate": 0,
+    "raceExact": true,
+    "rows": [
+      {
+        "run": 1,
+        "thresholdsFailed": true,
+        "race": {
+          "stored": 1,
+          "statuses": {
+            "200": 41,
+            "201": 9
+          }
+        },
+        "schema": "katajam-load-result.v1",
+        "profile": "judging-rush",
+        "target": "http://127.0.0.1:21310",
+        "vus": 200,
+        "duration": "5m",
+        "requests": 43340,
+        "rps": 139.2,
+        "latencyMs": {
+          "p50": 1547.07,
+          "p95": 1839.83,
+          "p99": 2612.31,
+          "max": 2757.02
+        },
+        "errorRate": 0,
+        "votes": 30160,
+        "leaderboardReads": 12979,
+        "thresholdsPassed": false
+      },
+      {
+        "run": 2,
+        "thresholdsFailed": true,
+        "race": {
+          "stored": 1,
+          "statuses": {
+            "200": 43,
+            "201": 7
+          }
+        },
+        "schema": "katajam-load-result.v1",
+        "profile": "judging-rush",
+        "target": "http://127.0.0.1:21310",
+        "vus": 200,
+        "duration": "5m",
+        "requests": 43780,
+        "rps": 140.2,
+        "latencyMs": {
+          "p50": 1532.76,
+          "p95": 1798.59,
+          "p99": 2666.08,
+          "max": 3245.71
+        },
+        "errorRate": 0,
+        "votes": 30472,
+        "leaderboardReads": 13107,
+        "thresholdsPassed": false
+      },
+      {
+        "run": 3,
+        "thresholdsFailed": true,
+        "race": {
+          "stored": 1,
+          "statuses": {
+            "200": 41,
+            "201": 9
+          }
+        },
+        "schema": "katajam-load-result.v1",
+        "profile": "judging-rush",
+        "target": "http://127.0.0.1:21310",
+        "vus": 200,
+        "duration": "5m",
+        "requests": 44366,
+        "rps": 142.9,
+        "latencyMs": {
+          "p50": 1513.83,
+          "p95": 1772.97,
+          "p99": 2512.15,
+          "max": 2649.41
+        },
+        "errorRate": 0,
+        "votes": 30876,
+        "leaderboardReads": 13289,
+        "thresholdsPassed": false
+      },
+      {
+        "run": 4,
+        "thresholdsFailed": true,
+        "race": {
+          "stored": 1,
+          "statuses": {
+            "200": 41,
+            "201": 9
+          }
+        },
+        "schema": "katajam-load-result.v1",
+        "profile": "judging-rush",
+        "target": "http://127.0.0.1:21310",
+        "vus": 200,
+        "duration": "5m",
+        "requests": 44118,
+        "rps": 141.9,
+        "latencyMs": {
+          "p50": 1521.51,
+          "p95": 1794.28,
+          "p99": 2568.75,
+          "max": 2878.46
+        },
+        "errorRate": 0,
+        "votes": 30713,
+        "leaderboardReads": 13204,
+        "thresholdsPassed": false
+      },
+      {
+        "run": 5,
+        "thresholdsFailed": true,
+        "race": {
+          "stored": 1,
+          "statuses": {
+            "200": 41,
+            "201": 9
+          }
+        },
+        "schema": "katajam-load-result.v1",
+        "profile": "judging-rush",
+        "target": "http://127.0.0.1:21310",
+        "vus": 200,
+        "duration": "5m",
+        "requests": 44385,
+        "rps": 142.3,
+        "latencyMs": {
+          "p50": 1508.55,
+          "p95": 1761.4,
+          "p99": 2751.92,
+          "max": 2886.03
+        },
+        "errorRate": 0,
+        "votes": 30887,
+        "leaderboardReads": 13297,
+        "thresholdsPassed": false
+      }
+    ]
+  },
+  "hexagonal": {
+    "medianRps": 26.5,
+    "medianP50Ms": 6981.06,
+    "medianP95Ms": 13189.93,
+    "medianP99Ms": 14839.38,
+    "maxErrorRate": 0,
+    "raceExact": true,
+    "rows": [
+      {
+        "run": 1,
+        "thresholdsFailed": true,
+        "race": {
+          "stored": 1,
+          "statuses": {
+            "200": 6,
+            "201": 1,
+            "409": 43
+          }
+        },
+        "schema": "katajam-load-result.v1",
+        "profile": "judging-rush",
+        "target": "http://127.0.0.1:21300",
+        "vus": 200,
+        "duration": "5m",
+        "requests": 8490,
+        "rps": 26.6,
+        "latencyMs": {
+          "p50": 7061.76,
+          "p95": 13189.93,
+          "p99": 14772.22,
+          "max": 15857.19
+        },
+        "errorRate": 0,
+        "votes": 5775,
+        "leaderboardReads": 2514,
+        "thresholdsPassed": false
+      },
+      {
+        "run": 2,
+        "thresholdsFailed": true,
+        "race": {
+          "stored": 1,
+          "statuses": {
+            "200": 6,
+            "201": 1,
+            "409": 43
+          }
+        },
+        "schema": "katajam-load-result.v1",
+        "profile": "judging-rush",
+        "target": "http://127.0.0.1:21300",
+        "vus": 200,
+        "duration": "5m",
+        "requests": 8494,
+        "rps": 26.5,
+        "latencyMs": {
+          "p50": 6911.57,
+          "p95": 13377.15,
+          "p99": 15260.09,
+          "max": 16767.23
+        },
+        "errorRate": 0,
+        "votes": 5780,
+        "leaderboardReads": 2513,
+        "thresholdsPassed": false
+      },
+      {
+        "run": 3,
+        "thresholdsFailed": true,
+        "race": {
+          "stored": 1,
+          "statuses": {
+            "200": 7,
+            "201": 1,
+            "409": 42
+          }
+        },
+        "schema": "katajam-load-result.v1",
+        "profile": "judging-rush",
+        "target": "http://127.0.0.1:21300",
+        "vus": 200,
+        "duration": "5m",
+        "requests": 8490,
+        "rps": 26.7,
+        "latencyMs": {
+          "p50": 6981.06,
+          "p95": 12875.09,
+          "p99": 14199.83,
+          "max": 15872.27
+        },
+        "errorRate": 0,
+        "votes": 5788,
+        "leaderboardReads": 2501,
+        "thresholdsPassed": false
+      },
+      {
+        "run": 4,
+        "thresholdsFailed": true,
+        "race": {
+          "stored": 1,
+          "statuses": {
+            "200": 6,
+            "201": 1,
+            "409": 43
+          }
+        },
+        "schema": "katajam-load-result.v1",
+        "profile": "judging-rush",
+        "target": "http://127.0.0.1:21300",
+        "vus": 200,
+        "duration": "5m",
+        "requests": 8480,
+        "rps": 26.5,
+        "latencyMs": {
+          "p50": 6870.84,
+          "p95": 13173.9,
+          "p99": 14839.38,
+          "max": 15559.49
+        },
+        "errorRate": 0,
+        "votes": 5769,
+        "leaderboardReads": 2510,
+        "thresholdsPassed": false
+      },
+      {
+        "run": 5,
+        "thresholdsFailed": true,
+        "race": {
+          "stored": 1,
+          "statuses": {
+            "200": 6,
+            "201": 1,
+            "409": 43
+          }
+        },
+        "schema": "katajam-load-result.v1",
+        "profile": "judging-rush",
+        "target": "http://127.0.0.1:21300",
+        "vus": 200,
+        "duration": "5m",
+        "requests": 8475,
+        "rps": 26.4,
+        "latencyMs": {
+          "p50": 7074.33,
+          "p95": 13205.74,
+          "p99": 15041.4,
+          "max": 16356.98
+        },
+        "errorRate": 0,
+        "votes": 5764,
+        "leaderboardReads": 2510,
+        "thresholdsPassed": false
+      }
+    ]
+  }
+}

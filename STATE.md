@@ -1,6 +1,6 @@
 # Kata hexagonal + DDD — state
 
-Last update: 2026-12-26
+Last update: 2026-12-29
 Phase: F6 — Released v1.0.0; publication and the Docker phase wait on Miguel
 
 ## Estado: CERRADO EN CÓDIGO (2026-12-16)
@@ -21,10 +21,10 @@ planning repository. Maturity: beta.
 - none
 
 ## Next step
-- D4 (`make docker-load` on a quiet machine, about an hour), then merge and tag v1.1.0 from `fix/cierre-57`.
+- Release 1.1.1 from `fix/cierre-57` (leaderboard and simultaneous votes), then repeat D4 on it (about an hour).
 
 ## Blocks
 | Block | Content | Status | Verify |
 |---|---|---|---|
 | K1 | Layered control, hexagonal core, GraphQL, CS1-CS5, demo, metrics | done (v1.0.0) | `make ci` |
-| DK | Docker phase (PostgreSQL, Testcontainers, Mailpit, Jaeger, load) | D1-D3 done 2026-12-26 (branch `fix/cierre-57`); D4 not run (`no_verificado`) | `make docker-phase`, `make docker-load` |
+| DK | Docker phase (PostgreSQL, Testcontainers, Mailpit, Jaeger, load) | D1-D3 done 2026-12-26 (branch `fix/cierre-57`); D4 run on v1.1.0 on 2026-12-29; not repeated at full size on the fix (`evidence/2026-12-29/`) | `make docker-phase`, `make docker-load` |

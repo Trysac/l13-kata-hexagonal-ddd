@@ -3,6 +3,12 @@
 All notable changes to this kata. Versions follow semver; the KataJam contract it implements is
 pinned in `kata.config.json` (`spec-v1.0.0`).
 
+## [Unreleased]
+
+### Fixed
+- The provisional leaderboard of the hexagonal core counts ratings in the database instead of loading every ballot with its scores. Short load runs: 45 to 117-144 requests/s, p95 6.7-7.4 s to 1.8-2.2 s (`evidence/2026-12-29/`).
+- Simultaneous votes of one rater on one submission answer 201 once and 200 for the rest, as the contract says, instead of `409 concurrent-modification` for most of them.
+
 ## [1.1.0] — 2026-12-27
 
 ### Added
