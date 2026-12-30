@@ -2,7 +2,7 @@
 // to the notifiers in order and marked. It runs after each response, serialized within the process.
 // Nothing locks the rows across processes: with PostgreSQL run one dispatching instance, because
 // two would hand the same event over twice.
-import type { EventLog, Notifier } from "#application/ports.ts";
+import type { EventLog, NewDelivery, Notifier } from "#application/ports.ts";
 
 const BATCH = 100;
 
@@ -13,9 +13,13 @@ export class OutboxDispatcher {
   private again = false;
   private stopped = false;
 
-  constructor(log: EventLog, notifiers: Notifier[]) {
+  /** Called after deliveries were saved. */
+  private readonly onSaved: () => void;
+
+  constructor(log: EventLog, notifiers: Notifier[], onSaved: () => void = () => undefined) {
     this.log = log;
     this.notifiers = notifiers;
+    this.onSaved = onSaved;
   }
 
   /**
@@ -64,14 +68,20 @@ export class OutboxDispatcher {
       for (const n of this.notifiers) await n.prepare?.(events);
       // one write for the batch: a round trip per event is what the dispatcher cannot afford under load
       const done: number[] = [];
+      const made: NewDelivery[] = [];
       try {
         for (const { seq, event } of batch) {
           if (this.stopped) return;
-          for (const n of this.notifiers) await n.notify(event);
+          const own: NewDelivery[] = [];
+          for (const n of this.notifiers) own.push(...((await n.notify(event)) ?? []));
           done.push(seq);
+          made.push(...own);
         }
       } finally {
-        if (done.length > 0) await this.log.markDispatched(...done);
+        if (made.length > 0) {
+          await this.log.settle(done, made);
+          this.onSaved();
+        } else if (done.length > 0) await this.log.markDispatched(...done);
       }
     } while (read === BATCH);
   }

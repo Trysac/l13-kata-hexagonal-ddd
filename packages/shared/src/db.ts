@@ -147,6 +147,7 @@ export interface WebhookDeliveriesTable {
   status: Generated<"pending" | "delivered" | "failed">;
   attempts: Generated<number>;
   next_attempt_at: ColumnType<Date, Date | string | undefined, Date | string>;
+  recorded_at: ColumnType<Date, Date | string | undefined, never>;
 }
 export interface OutboxTable {
   seq: Generated<string>;

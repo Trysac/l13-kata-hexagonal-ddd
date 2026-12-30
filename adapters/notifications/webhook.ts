@@ -1,12 +1,11 @@
-// Secondary adapter (CS3): pushes each published CloudEvent, in structured mode and HMAC-signed,
-// to the webhooks that want it. The application decides the targets; this adapter only signs and
-// sends. Delivery is at least once: a failed send is retried with exponential backoff (500 ms,
-// 1 s, 2 s), then given up so the outbox keeps moving; receivers deduplicate by KataJam-Event-Id.
-// Delivery runs off the dispatcher chain (security review m1): `notify` only resolves the targets
-// and queues one delivery per target; at most `concurrency` deliveries are in flight and at most
-// `maxQueued` wait, so a slow receiver never delays the next notifier (the CS5 cache erasure).
+// Secondary adapter (CS3): turns each published CloudEvent into one HMAC-signed request, in
+// structured mode, per webhook that wants it. The application decides the targets; this adapter only
+// signs. The dispatcher saves what `notify` returns in the write that marks the event, and
+// `DeliverySender` (#shared/delivery.ts) posts it from the database, off the dispatcher chain, so a
+// slow receiver never delays the next notifier (the CS5 cache erasure). Delivery is at least once:
+// receivers drop repeats by KataJam-Delivery-Id (or KataJam-Event-Id).
 import { webhookHeaders, type WebhookDelivery } from "#shared/webhook-signature.ts";
-import type { Notifier } from "#application/ports.ts";
+import type { NewDelivery, Notifier } from "#application/ports.ts";
 import type { WebhookTarget } from "#application/usecases.ts";
 
 /** Sends one delivery; throws when the receiver did not accept it. */
@@ -14,51 +13,21 @@ export interface WebhookTransport {
   send(delivery: WebhookDelivery): Promise<void>;
 }
 
-export interface WebhookNotifierOptions {
-  /** The targets of several events in one read, in their order. */
-  lookup?: (events: Record<string, unknown>[]) => Promise<WebhookTarget[][]>;
-  attempts?: number;
-  baseDelayMs?: number;
-  sleep?: (ms: number) => Promise<void>;
-  /** Deliveries in flight at once (default 4). */
-  concurrency?: number;
-  /** Deliveries waiting for a slot (default 1,000); beyond it a new delivery is dropped and counted. */
-  maxQueued?: number;
-}
-
 export class WebhookNotifier implements Notifier {
   private readonly targets: (event: Record<string, unknown>) => Promise<WebhookTarget[]>;
-  private readonly lookup: WebhookNotifierOptions["lookup"];
-  private readonly transport: WebhookTransport;
-  private readonly attempts: number;
-  private readonly baseDelayMs: number;
-  private readonly sleep: (ms: number) => Promise<void>;
-  private readonly concurrency: number;
-  private readonly maxQueued: number;
-  private readonly waiting: WebhookDelivery[] = [];
-  private active = 0;
-  private idleWaiters: (() => void)[] = [];
-  private delivered = 0;
-  /** Deliveries dropped because the queue was full. */
-  dropped = 0;
+  /** The targets of several events in one read, in their order. */
+  private readonly lookup:
+    ((events: Record<string, unknown>[]) => Promise<WebhookTarget[][]>) | undefined;
+  /** Targets read ahead for a batch of events. */
+  private readonly ready = new WeakMap<object, WebhookTarget[]>();
 
   constructor(
     targets: (event: Record<string, unknown>) => Promise<WebhookTarget[]>,
-    transport: WebhookTransport,
-    opts: WebhookNotifierOptions = {},
+    lookup?: (events: Record<string, unknown>[]) => Promise<WebhookTarget[][]>,
   ) {
     this.targets = targets;
-    this.lookup = opts.lookup;
-    this.transport = transport;
-    this.attempts = opts.attempts ?? 4;
-    this.baseDelayMs = opts.baseDelayMs ?? 500;
-    this.sleep = opts.sleep ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));
-    this.concurrency = opts.concurrency ?? 4;
-    this.maxQueued = opts.maxQueued ?? 1000;
+    this.lookup = lookup;
   }
-
-  /** Targets read ahead for a batch of events (`opts.lookup`). */
-  private readonly ready = new WeakMap<object, WebhookTarget[]>();
 
   async prepare(events: Record<string, unknown>[]): Promise<void> {
     if (!this.lookup) return;
@@ -66,63 +35,18 @@ export class WebhookNotifier implements Notifier {
     events.forEach((event, i) => this.ready.set(event, found[i]!));
   }
 
-  async notify(event: Record<string, unknown>): Promise<void> {
+  async notify(event: Record<string, unknown>): Promise<NewDelivery[]> {
     const targets = this.ready.get(event) ?? (await this.targets(event));
-    if (targets.length === 0) return;
+    if (targets.length === 0) return [];
     const body = JSON.stringify(event);
     const envelope = { id: String(event.id), time: String(event.time) };
-    for (const t of targets) {
-      this.delivered += 1;
-      this.enqueue({
-        id: `dlv_${String(this.delivered).padStart(6, "0")}`,
-        webhookId: t.webhookId,
-        url: t.url,
-        headers: webhookHeaders(t.secret, envelope, body),
-        body,
-        at: envelope.time,
-      });
-    }
-  }
-
-  /** Resolves once no delivery is queued or in flight (tests, shutdown). */
-  idle(): Promise<void> {
-    if (this.active === 0 && this.waiting.length === 0) return Promise.resolve();
-    return new Promise((resolve) => this.idleWaiters.push(resolve));
-  }
-
-  private enqueue(delivery: WebhookDelivery): void {
-    if (this.waiting.length >= this.maxQueued) {
-      this.dropped += 1;
-      return;
-    }
-    this.waiting.push(delivery);
-    this.pump();
-  }
-
-  private pump(): void {
-    while (this.active < this.concurrency && this.waiting.length > 0) {
-      const next = this.waiting.shift()!;
-      this.active += 1;
-      void this.deliver(next).finally(() => {
-        this.active -= 1;
-        this.pump();
-        if (this.active === 0 && this.waiting.length === 0) {
-          for (const resolve of this.idleWaiters.splice(0)) resolve();
-        }
-      });
-    }
-  }
-
-  private async deliver(delivery: WebhookDelivery): Promise<void> {
-    for (let attempt = 0; attempt < this.attempts; attempt++) {
-      if (attempt > 0) await this.sleep(this.baseDelayMs * 2 ** (attempt - 1));
-      try {
-        await this.transport.send(delivery);
-        return;
-      } catch {
-        // retried below; the last failure is dropped so one dead endpoint never blocks the outbox
-      }
-    }
+    return targets.map((t) => ({
+      webhookId: t.webhookId,
+      url: t.url,
+      headers: webhookHeaders(t.secret, envelope, body),
+      body,
+      at: envelope.time,
+    }));
   }
 }
 

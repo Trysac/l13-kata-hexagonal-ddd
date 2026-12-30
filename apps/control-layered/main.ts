@@ -8,7 +8,8 @@ import { DEFAULT_TEST_CLOCK, TestableClock } from "#shared/time.ts";
 import { idempotencyKeys, outbox, users, type UserRow } from "./repositories.ts";
 import { events, fingerprint, registerRoutes } from "./routes.ts";
 import type { Services } from "./services/context.ts";
-import { httpPost, listDeliveries, sendingDone, sendPending } from "./services/webhook-delivery.ts";
+import { httpPost, listDeliveries, senderOf } from "./services/webhook-delivery.ts";
+import { pruneDeliveries, startSweep } from "#shared/delivery.ts";
 import { outboxRetention, startRetention } from "#shared/retention.ts";
 
 export async function createControl(opts: {
@@ -56,23 +57,28 @@ export async function createControl(opts: {
     fingerprint: () => fingerprint(s),
   });
   registerRoutes(s, chassis);
-  // CS3: test mode lists the captured deliveries; otherwise the due ones are sent after each response
+  // CS3: test mode lists the captured deliveries; otherwise the due ones are sent after each
+  // response, at start-up and periodically
+  const sender = senderOf(s.db, httpPost);
   if (opts.testMode)
     chassis.app.get("/__test__/webhook-deliveries", async () => ({
       data: await listDeliveries(s.db),
     }));
-  else
-    chassis.app.addHook("onResponse", async () => {
-      // not awaited: a request does not wait for the receivers
-      void sendPending(s.db, httpPost).catch((e: unknown) => console.error("webhooks failed", e));
-    });
+  else chassis.app.addHook("onResponse", async () => sender.wake()); // not awaited
+  const stopSweep = opts.testMode ? () => undefined : startSweep(() => sender.wake());
+  const stopDeliveryRetention = startRetention(
+    (limit) => pruneDeliveries(s.db, retention, limit),
+    retention,
+  );
   const stopRetention = startRetention((limit) => outbox.prune(s.db, retention, limit), retention);
   return {
     ...chassis,
     close: async () => {
       await chassis.app.close();
-      await sendingDone(s.db);
+      stopSweep();
+      await sender.stop();
       await stopRetention();
+      await stopDeliveryRetention();
       await database.close();
     },
   };

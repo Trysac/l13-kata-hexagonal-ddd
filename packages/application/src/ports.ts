@@ -141,11 +141,41 @@ export interface StoredEvent {
   event: Record<string, unknown>;
 }
 
+/** One signed webhook request, to be saved and sent. */
+export interface NewDelivery {
+  webhookId: string;
+  url: string;
+  headers: Record<string, string>;
+  body: string;
+  at: string;
+}
+
+export interface SavedDelivery extends NewDelivery {
+  seq: string;
+  attempts: number;
+}
+
+/** The saved deliveries, until a receiver accepts them or the attempts run out. */
+export interface DeliveryLog {
+  /** The webhooks that have a delivery due. */
+  receivers(now: Date): Promise<string[]>;
+  /** The oldest due deliveries of one webhook, at most `limit`. */
+  due(webhookId: string, now: Date, limit: number): Promise<SavedDelivery[]>;
+  record(
+    seq: string,
+    outcome: { status: "pending" | "delivered" | "failed"; attempts: number; nextAttemptAt: Date },
+  ): Promise<void>;
+  /** Removes up to `limit` finished deliveries saved `seconds` ago or earlier; returns how many. */
+  pruneDeliveries(seconds: number, limit: number): Promise<number>;
+}
+
 export interface EventLog {
   after(seq: number): Promise<StoredEvent[]>;
   /** Oldest first; at most `limit` of them. */
   undispatched(limit?: number): Promise<StoredEvent[]>;
   markDispatched(...seqs: number[]): Promise<void>;
+  /** Marks the events and saves their deliveries, all or nothing. */
+  settle(seqs: number[], deliveries: NewDelivery[]): Promise<void>;
   /**
    * Removes up to `limit` dispatched events recorded `seconds` ago or earlier; returns how many.
    * Events still waiting for dispatch are never removed.
@@ -157,7 +187,8 @@ export interface EventLog {
 export interface Notifier {
   /** Optional: reads once what `notify` will need for these events. */
   prepare?(events: Record<string, unknown>[]): Promise<void>;
-  notify(event: Record<string, unknown>): Promise<void>;
+  /** What it returns is saved in the same write that marks the event. */
+  notify(event: Record<string, unknown>): Promise<NewDelivery[] | void>;
 }
 
 export type { DomainEvent };

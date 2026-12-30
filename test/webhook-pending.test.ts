@@ -14,6 +14,8 @@ describe("pending webhook deliveries", () => {
     await sql`insert into webhook_deliveries (webhook_id, url, headers, body, at)
       select 'w', 'https://receiver.example.test', '{}', n::text, 'now'
       from generate_series(1, 250) n`.execute(database.db);
+    await sql`insert into webhooks (id, jam_id, jam_slug, url, event_types, secret, created_at)
+      values ('w', 'j', 'j', 'u', '[]', 's', now())`.execute(database.db);
     queries.length = 0;
     const posted: string[] = [];
     const post = async (d: { body: string }) => {

@@ -9,9 +9,9 @@ import { Ballot } from "#domain/judging/ballot.ts";
 import { ResultSheet } from "#domain/results/result-sheet.ts";
 import { WebhookSubscription } from "#domain/notifications/webhook-subscription.ts";
 import { DomainError } from "#domain/shared/domain.ts";
-import type { EventLog, Repositories, UnitOfWork } from "#application/ports.ts";
+import type { DeliveryLog, EventLog, Repositories, UnitOfWork } from "#application/ports.ts";
 
-export type Store = UnitOfWork & EventLog;
+export type Store = UnitOfWork & EventLog & DeliveryLog;
 
 /** Every stored row or object of the adapter as text, to prove what is really kept (CS5). */
 export type Dump = (store: Store) => Promise<string>;
@@ -711,6 +711,55 @@ export function portContract(
       expect(await s.prune(0, 10)).toBe(1);
       expect(await s.after(0)).toHaveLength(1);
       expect(await s.undispatched()).toHaveLength(1);
+    });
+
+    it("deliveries: saved with the mark, read by webhook until recorded, then removed", async () => {
+      const s = await make();
+      await s.run({}, async (r) => {
+        await r.users.add(newUser("o1", "olga", "organizer"));
+        const jam = Jam.schedule("j1", "o1", newJam("jam-d"), T0);
+        await r.jams.save(jam);
+        for (const id of ["w1", "w2"])
+          await r.webhooks.add(
+            WebhookSubscription.subscribe(
+              id,
+              jam,
+              "o1",
+              {
+                url: "https://hooks.example.test/d",
+                eventTypes: ["dev.katajam.jams.JamPhaseChanged.v1"],
+                secret: "whsec-katajam-test-vector-000000000000",
+              },
+              T0,
+            ),
+          );
+      });
+      const events = await s.undispatched();
+      const delivery = (webhookId: string, body: string) => ({
+        webhookId,
+        url: "u",
+        headers: { a: "b" },
+        body,
+        at: "t",
+      });
+      await s.settle(
+        events.map((e) => e.seq),
+        [delivery("w1", "1"), delivery("w1", "2"), delivery("w2", "3")],
+      );
+      expect(await s.undispatched()).toEqual([]);
+      const soon = new Date(Date.now() + 1000);
+      expect(await s.receivers(soon)).toEqual(["w1", "w2"]);
+      const [first] = await s.due("w1", soon, 1);
+      expect(first).toMatchObject({ body: "1", headers: { a: "b" }, attempts: 0 });
+      const later = new Date(Date.now() + 3_600_000);
+      await s.record(first!.seq, { status: "pending", attempts: 1, nextAttemptAt: later });
+      expect((await s.due("w1", soon, 10)).map((d) => d.body)).toEqual(["2"]);
+      for (const d of [...(await s.due("w1", soon, 10)), ...(await s.due("w2", soon, 10))])
+        await s.record(d.seq, { status: "delivered", attempts: 1, nextAttemptAt: soon });
+      expect(await s.pruneDeliveries(3600, 10)).toBe(0);
+      expect(await s.pruneDeliveries(0, 1)).toBe(1);
+      expect(await s.pruneDeliveries(0, 10)).toBe(1);
+      expect((await s.due("w1", later, 10)).map((d) => d.body)).toEqual(["1"]);
     });
 
     it("event log: a limited read takes the oldest, and several events are marked at once", async () => {

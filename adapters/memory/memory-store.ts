@@ -18,6 +18,9 @@ import type {
   EventLog,
   Page,
   Repositories,
+  DeliveryLog,
+  NewDelivery,
+  SavedDelivery,
   StoredEvent,
   UnitContext,
   UnitOfWork,
@@ -38,7 +41,12 @@ interface Tables {
     dispatched: boolean;
     recordedAt: number;
   }[];
-  counters: { seq: number; outbox: number };
+  deliveries: (SavedDelivery & {
+    status: "pending" | "delivered" | "failed";
+    nextAttemptAt: number;
+    recordedAt: number;
+  })[];
+  counters: { seq: number; outbox: number; delivery: number };
 }
 
 const empty = (): Tables => ({
@@ -51,7 +59,8 @@ const empty = (): Tables => ({
   results: new Map(),
   webhooks: [],
   outbox: [],
-  counters: { seq: 0, outbox: 0 },
+  deliveries: [],
+  counters: { seq: 0, outbox: 0, delivery: 0 },
 });
 
 /** Deep copy that keeps Temporal instants, Sets and Maps (structuredClone cannot copy Temporal). */
@@ -65,7 +74,7 @@ function copy<T>(v: T): T {
   return v;
 }
 
-export class MemoryStore implements UnitOfWork, EventLog {
+export class MemoryStore implements UnitOfWork, EventLog, DeliveryLog {
   private t: Tables = empty();
   private queue: Promise<unknown> = Promise.resolve();
 
@@ -115,6 +124,66 @@ export class MemoryStore implements UnitOfWork, EventLog {
       return gone;
     });
   }
+  settle(seqs: number[], deliveries: NewDelivery[]): Promise<void> {
+    return this.queued(() => {
+      for (const d of deliveries) {
+        this.t.counters.delivery += 1;
+        this.t.deliveries.push({
+          ...d,
+          seq: String(this.t.counters.delivery),
+          attempts: 0,
+          status: "pending",
+          nextAttemptAt: Date.now(),
+          recordedAt: Date.now(),
+        });
+      }
+      for (const e of this.t.outbox) if (seqs.includes(e.seq)) e.dispatched = true;
+    });
+  }
+
+  receivers(now: Date): Promise<string[]> {
+    return this.queued(() => [
+      ...new Set(
+        this.t.deliveries
+          .filter((d) => d.status === "pending" && d.nextAttemptAt <= now.getTime())
+          .map((d) => d.webhookId),
+      ),
+    ]);
+  }
+
+  due(webhookId: string, now: Date, limit: number): Promise<SavedDelivery[]> {
+    return this.queued(() =>
+      this.t.deliveries
+        .filter(
+          (d) =>
+            d.webhookId === webhookId && d.status === "pending" && d.nextAttemptAt <= now.getTime(),
+        )
+        .slice(0, limit)
+        .map((d) => ({ ...d })),
+    );
+  }
+
+  record(seq: string, outcome: Parameters<DeliveryLog["record"]>[1]): Promise<void> {
+    return this.queued(() => {
+      const d = this.t.deliveries.find((x) => x.seq === seq);
+      if (!d) return;
+      d.status = outcome.status;
+      d.attempts = outcome.attempts;
+      d.nextAttemptAt = outcome.nextAttemptAt.getTime();
+    });
+  }
+
+  pruneDeliveries(seconds: number, limit: number): Promise<number> {
+    return this.queued(() => {
+      const before = Date.now() - seconds * 1000;
+      let gone = 0;
+      this.t.deliveries = this.t.deliveries.filter(
+        (d) => !(d.status !== "pending" && d.recordedAt <= before && gone < limit && ++gone),
+      );
+      return gone;
+    });
+  }
+
   async markDispatched(...seqs: number[]): Promise<void> {
     for (const seq of seqs) await this.markOne(seq);
   }

@@ -76,7 +76,7 @@ flowchart LR
   subgraph secondary[Secondary adapters]
     sql[adapters/sql<br/>Kysely on PGlite]
     memo[adapters/memory]
-    disp[adapters/notifications<br/>outbox dispatcher, webhook queue]
+    disp[adapters/notifications<br/>outbox dispatcher, webhook signer]
   end
   rest --> uc
   gql --> uc
@@ -100,7 +100,7 @@ naming in `.dependency-cruiser.clean.cjs`):
 Event flow (ADR-0004): a use case saves aggregates and their CloudEvents in one unit of work
 (the outbox); after the response, `OutboxDispatcher` hands each undispatched event to the
 notifiers in order (cache pseudonymizer, e-mail log, webhooks) and marks it. Webhook deliveries
-run off that chain in a bounded queue (4 in flight, 1,000 waiting).
+are saved with that mark and posted from the database, off the chain, a lane per webhook.
 
 ## Level 3 — Components of the layered control
 

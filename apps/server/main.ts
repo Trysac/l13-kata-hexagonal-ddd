@@ -10,12 +10,13 @@ import { startTracing } from "#shared/tracing.ts";
 import { DEFAULT_TEST_CLOCK, TestableClock } from "#shared/time.ts";
 import type { User } from "#domain/identity/user.ts";
 import { createUseCases } from "#application/usecases.ts";
-import type { EventLog, UnitOfWork } from "#application/ports.ts";
+import type { DeliveryLog, EventLog, UnitOfWork } from "#application/ports.ts";
 import { MemoryStore } from "#adapters/memory/memory-store.ts";
 import { SqlStore } from "#adapters/sql/sql-store.ts";
 import { registerRest } from "#adapters/rest/rest.ts";
 import { registerGraphql } from "#adapters/graphql/graphql.ts";
 import { outboxRetention, startRetention } from "#shared/retention.ts";
+import { deliveryId, DeliverySender, startSweep } from "#shared/delivery.ts";
 import { LogNotifier, OutboxDispatcher } from "#adapters/notifications/dispatcher.ts";
 import {
   CapturingTransport,
@@ -44,11 +45,11 @@ export async function createServer(
   opts: ServerOptions,
 ): Promise<Chassis<User> & { close(): Promise<void> }> {
   const clock = new TestableClock(opts.testMode ? (opts.clockFixed ?? DEFAULT_TEST_CLOCK) : null);
-  let uow: UnitOfWork & EventLog & { fingerprint(): unknown };
+  let uow: UnitOfWork & EventLog & DeliveryLog & { fingerprint(): unknown };
   let reset: () => Promise<void>;
   let closeStore: () => Promise<void>;
   // what the outbox dispatcher reads and marks: the same store, except on PostgreSQL
-  let outbox: (UnitOfWork & EventLog) | null = null;
+  let outbox: (UnitOfWork & EventLog & DeliveryLog) | null = null;
   if (opts.store === "memory") {
     const mem = new MemoryStore();
     uow = mem;
@@ -86,10 +87,10 @@ export async function createServer(
   const outboxUc = outbox ? createUseCases({ uow: outbox, ...dependencies }) : uc;
   // test mode captures webhook deliveries instead of sending them (CS3)
   const captured = new CapturingTransport();
+  const transport = opts.webhookTransport ?? (opts.testMode ? captured : new FetchTransport());
   const webhooks = new WebhookNotifier(
     (event) => outboxUc.webhookTargets(event),
-    opts.webhookTransport ?? (opts.testMode ? captured : new FetchTransport()),
-    { lookup: (events) => outboxUc.webhookTargetsOf(events) },
+    (events) => outboxUc.webhookTargetsOf(events),
   );
   // CS5 (I9): the idempotency cache is a projection; pseudonymize it on ParticipantDeleted
   const cachePseudonymizer = {
@@ -107,13 +108,18 @@ export async function createServer(
         to: "organizers@example.test",
       })
     : null;
-  // webhooks and e-mail only queue here: a receiver or mail server that is down stops no other event
-  const dispatcher = new OutboxDispatcher(outbox ?? uow, [
-    cachePseudonymizer,
-    new LogNotifier(),
-    webhooks,
-    ...(mail ? [mail] : []),
-  ]);
+  // webhooks are saved and e-mail queued here: a receiver or mail server that is down stops no other
+  // event. The saved deliveries are posted by the sender, on the dispatcher's connection.
+  const log = outbox ?? uow;
+  const sender = new DeliverySender(log, async (d) => {
+    await transport.send({ ...d, id: deliveryId(d.seq) });
+    return true;
+  });
+  const dispatcher = new OutboxDispatcher(
+    log,
+    [cachePseudonymizer, new LogNotifier(), webhooks, ...(mail ? [mail] : [])],
+    () => sender.wake(),
+  );
 
   const chassis = createChassis<User>({
     kata: "l13-kata-hexagonal-ddd",
@@ -134,22 +140,36 @@ export async function createServer(
   registerRest(chassis, uc);
   registerGraphql(chassis, uc, { testMode: opts.testMode });
   if (opts.testMode)
-    chassis.app.get("/__test__/webhook-deliveries", async () => ({ data: captured.deliveries }));
+    chassis.app.get("/__test__/webhook-deliveries", async () => {
+      // what the requests before this one caused is captured by now
+      await dispatcher.dispatch();
+      if (!opts.webhookTransport) await sender.drain();
+      return { data: captured.deliveries };
+    });
   const retention = opts.outboxRetentionSeconds ?? outboxRetention(undefined);
-  const stopRetention = startRetention(
-    (limit) => (outbox ?? uow).prune(retention, limit),
+  const stopRetention = startRetention((limit) => log.prune(retention, limit), retention);
+  const stopDeliveryRetention = startRetention(
+    (limit) => log.pruneDeliveries(retention, limit),
     retention,
   );
+  const dispatch = () => dispatcher.wake((e) => console.error("outbox dispatch failed", e));
   chassis.app.addHook("onResponse", async () => {
-    // not awaited, or each request would wait here; a failed run is retried by the next one
-    dispatcher.wake((e) => console.error("outbox dispatch failed", e));
+    dispatch(); // not awaited, or each request would wait here
+  });
+  // at start-up and then periodically: a backlog or a failed run does not wait for a request
+  const stopSweep = startSweep(() => {
+    dispatch();
+    sender.wake();
   });
   return {
     ...chassis,
     close: async () => {
       await chassis.app.close();
+      stopSweep();
       await dispatcher.stop();
+      await sender.stop();
       await stopRetention();
+      await stopDeliveryRetention();
       await mail?.close();
       await closeStore();
     },

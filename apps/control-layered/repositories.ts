@@ -646,6 +646,7 @@ export const webhookDeliveries = {
       headers: Record<string, string>;
       body: string;
       at: string;
+      next_attempt_at: Date;
     },
   ) =>
     tx
@@ -653,20 +654,6 @@ export const webhookDeliveries = {
       .values({ ...d, headers: json(d.headers) })
       .execute(),
   all: (tx: Tx) => tx.selectFrom("webhook_deliveries").selectAll().orderBy("seq").execute(),
-  due: (tx: Tx, now: Date, limit: number) =>
-    tx
-      .selectFrom("webhook_deliveries")
-      .selectAll()
-      .where("status", "=", "pending")
-      .where("next_attempt_at", "<=", now)
-      .orderBy("seq")
-      .limit(limit)
-      .execute(),
-  update: (
-    tx: Tx,
-    seq: string,
-    v: { status: "pending" | "delivered" | "failed"; attempts: number; next_attempt_at: Date },
-  ) => tx.updateTable("webhook_deliveries").set(v).where("seq", "=", seq).execute(),
 };
 
 export const idempotencyKeys = {

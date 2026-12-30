@@ -18,6 +18,11 @@ class Log implements EventLog {
   async prune() {
     return 0;
   }
+  readonly saved: unknown[] = [];
+  async settle(seqs: number[], deliveries: unknown[]) {
+    this.saved.push(...deliveries);
+    await this.markDispatched(...seqs);
+  }
   async markDispatched(...seqs: number[]) {
     for (const e of this.events) if (seqs.includes(e.seq)) e.dispatched = true;
   }

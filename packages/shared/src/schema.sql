@@ -152,8 +152,8 @@ create table if not exists webhooks (
 );
 create index if not exists webhooks_jam on webhooks (jam_slug);
 
--- CS3, layered control: signed deliveries queued in the emitting transaction, then sent with
--- exponential backoff (captured, never sent, in test mode)
+-- CS3: signed deliveries saved in a transaction (the emitting one in the control, the one that marks
+-- the event dispatched in the hexagonal core), then sent with exponential backoff (captured, never sent, in test mode)
 create table if not exists webhook_deliveries (
   seq bigserial primary key,
   webhook_id text not null references webhooks (id),
@@ -165,6 +165,13 @@ create table if not exists webhook_deliveries (
   attempts int not null default 0,
   next_attempt_at timestamptz not null default now()
 );
+
+-- the sender looks them up by webhook; finished ones are removed like the delivered events
+alter table webhook_deliveries add column if not exists recorded_at timestamptz not null default now();
+create index if not exists webhook_deliveries_pending on webhook_deliveries (webhook_id, seq)
+  where status = 'pending';
+create index if not exists webhook_deliveries_done on webhook_deliveries (recorded_at)
+  where status <> 'pending';
 
 create table if not exists outbox (
   seq bigserial primary key,

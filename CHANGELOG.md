@@ -12,6 +12,10 @@ pinned in `kata.config.json` (`spec-v1.0.0`).
 
 - The outbox grew with the traffic and was never emptied. Delivered events are now removed, a batch of 1,000 at a time, once they are older than `KATAJAM_OUTBOX_RETENTION_SECONDS` (one day; 900 s in `compose.yaml`), in both implementations. `GET /__test__/events` lists what is still kept.
 - Layered control: the passes that post the pending webhook deliveries overlapped, so one delivery could be posted once per concurrent request, and each pass read the whole backlog. One pass runs at a time, in batches of 100.
+- Hexagonal webhooks waited in a queue of 1,000 in memory while their event was already marked dispatched: the rest of a backlog was dropped without a trace and a close lost what was queued. Deliveries are now saved in the database in the transaction that marks the event, and posted from there.
+- A failed dispatch or delivery run followed by no request, or a restart, left work pending: both implementations now run one pass at start-up and one every 500 ms.
+- A dead webhook receiver no longer delays the others; closing waits at most 5 s for the posts in hand (the control waited for the whole backlog).
+- `webhook_deliveries` has partial indexes and its finished rows are removed with the same retention as the outbox. Each request carries `KataJam-Delivery-Id`, the same when it is repeated.
 - The load profile renews its tokens (they last an hour) and counts errors by operation and status.
 
 ### Added

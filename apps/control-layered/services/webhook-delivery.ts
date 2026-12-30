@@ -1,14 +1,12 @@
-// Layered control — webhook delivery (CS3). `emit` queues one signed delivery per matching
+// Layered control — webhook delivery (CS3). `emit` saves one signed delivery per matching
 // subscription in the same transaction as the event, so a rolled-back effect sends nothing and a
-// retry resends the exact signed bytes. After each response the pending ones are POSTed; a failure
-// is retried with exponential backoff (500 ms, 1 s, 2 s) and then marked failed. At least once:
-// receivers deduplicate by KataJam-Event-Id. In test mode deliveries are only captured.
+// retry resends the exact signed bytes. The pending ones are posted after each response, at start-up
+// and periodically (#shared/delivery.ts): retried with exponential backoff (500 ms, 1 s, 2 s), then
+// marked failed. At least once: receivers drop repeats by KataJam-Delivery-Id. In test mode
+// deliveries are only captured.
 import { webhookHeaders, type WebhookDelivery } from "#shared/webhook-signature.ts";
+import { deliveryId, DeliverySender, sqlDeliveryQueue } from "#shared/delivery.ts";
 import { webhookDeliveries, webhooks, type Tx } from "../repositories.ts";
-
-const MAX_ATTEMPTS = 4;
-const BASE_DELAY_MS = 500;
-const BATCH = 100;
 
 export async function queueDeliveries(tx: Tx, event: Record<string, unknown>): Promise<void> {
   const data = event.data as Record<string, unknown>;
@@ -27,6 +25,7 @@ export async function queueDeliveries(tx: Tx, event: Record<string, unknown>): P
       headers: webhookHeaders(w.secret, envelope, body),
       body,
       at: envelope.time,
+      next_attempt_at: new Date(),
     });
   }
 }
@@ -34,10 +33,10 @@ export async function queueDeliveries(tx: Tx, event: Record<string, unknown>): P
 /** `GET /__test__/webhook-deliveries`: every queued delivery, oldest first. */
 export async function listDeliveries(tx: Tx): Promise<WebhookDelivery[]> {
   return (await webhookDeliveries.all(tx)).map((d) => ({
-    id: `dlv_${String(d.seq).padStart(6, "0")}`,
+    id: deliveryId(d.seq),
     webhookId: d.webhook_id,
     url: d.url,
-    headers: d.headers as Record<string, string>,
+    headers: { ...(d.headers as Record<string, string>), "katajam-delivery-id": deliveryId(d.seq) },
     body: d.body,
     at: d.at,
   }));
@@ -45,58 +44,17 @@ export async function listDeliveries(tx: Tx): Promise<WebhookDelivery[]> {
 
 type Post = (d: { url: string; headers: Record<string, string>; body: string }) => Promise<boolean>;
 
-/** The pass running over each database, if any. */
-const passes = new WeakMap<object, { again: boolean; done: Promise<void> }>();
+/** One sender per database: two would post a delivery twice. In process memory: one instance sends. */
+const senders = new WeakMap<object, DeliverySender>();
 
-/**
- * Sends the pending deliveries that are due; `post` is fetch-based outside the tests. One pass runs
- * at a time (two would post a delivery twice): a call made while one runs asks it for another round
- * and returns at once. In process memory: one instance sends.
- */
-export function sendPending(tx: Tx, post: Post): Promise<void> {
-  const running = passes.get(tx);
-  if (running) {
-    running.again = true;
-    return Promise.resolve();
-  }
-  const pass = { again: true, done: Promise.resolve() };
-  passes.set(tx, pass);
-  pass.done = (async () => {
-    try {
-      while (pass.again) {
-        pass.again = false;
-        while ((await sendBatch(tx, post)) === BATCH);
-      }
-    } finally {
-      passes.delete(tx);
-    }
-  })();
-  return pass.done;
+export function senderOf(tx: Tx, post: Post): DeliverySender {
+  let sender = senders.get(tx);
+  if (!sender) senders.set(tx, (sender = new DeliverySender(sqlDeliveryQueue(tx), post)));
+  return sender;
 }
 
-/** Resolves when no pass is running (shutdown). */
-export const sendingDone = async (tx: Tx): Promise<void> =>
-  passes.get(tx)?.done.catch(() => undefined);
-
-async function sendBatch(tx: Tx, post: Post): Promise<number> {
-  const now = Date.now();
-  const due = await webhookDeliveries.due(tx, new Date(now), BATCH);
-  for (const d of due) {
-    let ok: boolean;
-    try {
-      ok = await post({ url: d.url, headers: d.headers as Record<string, string>, body: d.body });
-    } catch {
-      ok = false;
-    }
-    const attempts = d.attempts + 1;
-    await webhookDeliveries.update(tx, d.seq, {
-      status: ok ? "delivered" : attempts >= MAX_ATTEMPTS ? "failed" : "pending",
-      attempts,
-      next_attempt_at: new Date(now + BASE_DELAY_MS * 2 ** (attempts - 1)),
-    });
-  }
-  return due.length;
-}
+/** Sends the pending deliveries that are due and waits for that (tests); `post` is fetch-based. */
+export const sendPending = (tx: Tx, post: Post): Promise<void> => senderOf(tx, post).drain();
 
 /** One POST, 5 s timeout; redirects are not followed (a 3xx counts as a failed attempt). */
 export async function httpPost(d: {

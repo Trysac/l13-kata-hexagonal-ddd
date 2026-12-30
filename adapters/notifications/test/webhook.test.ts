@@ -1,13 +1,12 @@
-// CS3 webhook notifier with an injected transport (no network): the published test vector, the
-// structured-mode request a receiver can verify with its secret, and the backoff on failures.
+// CS3 webhooks without network: the published test vector, the structured-mode request a receiver
+// can verify with its secret, and the sender of the saved deliveries (backoff, lanes, close).
 import { createHmac } from "node:crypto";
 import { describe, expect, it } from "vitest";
-import { signWebhook, type WebhookDelivery } from "#shared/webhook-signature.ts";
-import {
-  CapturingTransport,
-  WebhookNotifier,
-  type WebhookTransport,
-} from "#adapters/notifications/webhook.ts";
+import { signWebhook } from "#shared/webhook-signature.ts";
+import { DeliverySender, startSweep } from "#shared/delivery.ts";
+import { MemoryStore } from "#adapters/memory/memory-store.ts";
+import { OutboxDispatcher } from "#adapters/notifications/dispatcher.ts";
+import { WebhookNotifier } from "#adapters/notifications/webhook.ts";
 
 const SECRET = "whsec-katajam-test-vector-000000000000";
 const event = {
@@ -31,78 +30,127 @@ describe("webhook notifier (CS3)", () => {
     );
   });
 
-  it("sends the CloudEvent in structured mode, signed so the receiver can verify it", async () => {
-    const transport = new CapturingTransport();
-    const notifier = new WebhookNotifier(async () => [target], transport);
-    await notifier.notify(event);
-    await notifier.idle();
-    expect(transport.deliveries).toHaveLength(1);
-    const d = transport.deliveries[0]!;
+  it("signs the CloudEvent in structured mode so the receiver can verify it", async () => {
+    const [d, ...more] = await new WebhookNotifier(async () => [target]).notify(event);
+    expect(more).toEqual([]);
     expect(d).toMatchObject({ webhookId: "whk_1", url: target.url, at: event.time });
-    expect(JSON.parse(d.body)).toEqual(event);
-    expect(d.headers["content-type"]).toBe("application/cloudevents+json");
-    expect(d.headers["katajam-event-id"]).toBe("evt_000001");
-    const m = /^t=(\d+),v1=([0-9a-f]{64})$/.exec(d.headers["katajam-signature"]!)!;
+    expect(JSON.parse(d!.body)).toEqual(event);
+    expect(d!.headers["content-type"]).toBe("application/cloudevents+json");
+    expect(d!.headers["katajam-event-id"]).toBe("evt_000001");
+    const m = /^t=(\d+),v1=([0-9a-f]{64})$/.exec(d!.headers["katajam-signature"]!)!;
     expect(m[1]).toBe("1804507200");
-    expect(m[2]).toBe(createHmac("sha256", SECRET).update(`${m[1]}.${d.body}`).digest("hex"));
+    expect(m[2]).toBe(createHmac("sha256", SECRET).update(`${m[1]}.${d!.body}`).digest("hex"));
   });
 
-  it("sends nothing when no subscription wants the event", async () => {
-    const transport = new CapturingTransport();
-    await new WebhookNotifier(async () => [], transport).notify(event);
-    expect(transport.deliveries).toEqual([]);
+  it("makes nothing when no subscription wants the event", async () => {
+    expect(await new WebhookNotifier(async () => []).notify(event)).toEqual([]);
   });
+});
 
-  it("retries with exponential backoff, then gives up without blocking the outbox", async () => {
-    const waits: number[] = [];
-    const sent: WebhookDelivery[] = [];
-    let failures = 2;
-    const flaky: WebhookTransport = {
-      send: async (d) => {
-        if (failures-- > 0) throw new Error("503");
-        sent.push(d);
+const saved = async (...webhookIds: string[]) => {
+  const store = new MemoryStore();
+  await store.settle(
+    [],
+    webhookIds.map((webhookId) => ({ webhookId, url: "u", headers: {}, body: "{}", at: "t" })),
+  );
+  return store;
+};
+const pending = async (store: MemoryStore) =>
+  (await store.receivers(new Date(Date.now() + 3_600_000))).length;
+
+describe("delivery sender", () => {
+  it("retries with backoff under one delivery id, then gives up", async () => {
+    const store = await saved("a");
+    const posts: { at: number; id: string }[] = [];
+    const sender = new DeliverySender(
+      store,
+      async (d) => {
+        posts.push({ at: Date.now(), id: d.headers["katajam-delivery-id"]! });
+        return false;
       },
-    };
-    const sleep = async (ms: number) => void waits.push(ms);
-    const retrying = new WebhookNotifier(async () => [target], flaky, { sleep });
-    await retrying.notify(event);
-    await retrying.idle();
-    expect(waits).toEqual([500, 1000]);
-    expect(sent).toHaveLength(1);
-
-    waits.length = 0;
-    const dead: WebhookTransport = { send: async () => Promise.reject(new Error("down")) };
-    const giving = new WebhookNotifier(async () => [target], dead, { sleep });
-    await expect(giving.notify(event)).resolves.toBeUndefined();
-    await giving.idle();
-    expect(waits).toEqual([500, 1000, 2000]);
+      { baseDelayMs: 20 },
+    );
+    const stop = startSweep(() => sender.wake(), 5);
+    await expect.poll(() => pending(store), { timeout: 5000 }).toBe(0);
+    stop();
+    expect(posts.map((p) => p.id)).toEqual(Array(4).fill("dlv_000001"));
+    for (const [i, wait] of [20, 40, 80].entries())
+      expect(posts[i + 1]!.at - posts[i]!.at).toBeGreaterThanOrEqual(wait - 2);
   });
 
-  it("delivers off the caller's chain, with bounded concurrency and queue", async () => {
+  it("keeps a slow receiver to its own lane, with bounded concurrency", async () => {
+    const store = await saved(...Array<string>(20).fill("slow"), ...Array<string>(20).fill("ok"));
     let inFlight = 0;
     let peak = 0;
+    let healthy = 0;
     let release!: () => void;
     const gate = new Promise<void>((resolve) => (release = resolve));
-    const slow: WebhookTransport = {
-      send: async () => {
-        inFlight += 1;
-        peak = Math.max(peak, inFlight);
+    const sender = new DeliverySender(
+      store,
+      async (d) => {
+        if (d.webhookId === "ok") return ++healthy > 0;
+        peak = Math.max(peak, ++inFlight);
         await gate;
         inFlight -= 1;
+        return true;
       },
-    };
-    const targets = Array.from({ length: 5 }, (_, i) => ({ ...target, webhookId: `whk_${i}` }));
-    const notifier = new WebhookNotifier(async () => targets, slow, {
-      concurrency: 2,
-      maxQueued: 2,
-    });
-    // notify returns while every delivery is still pending
-    await notifier.notify(event);
-    expect(inFlight).toBe(2);
-    expect(notifier.dropped).toBe(1);
-    release();
-    await notifier.idle();
+      { concurrency: 2 },
+    );
+    sender.wake();
+    await expect.poll(() => healthy).toBe(20);
     expect(peak).toBe(2);
-    expect(inFlight).toBe(0);
+    release();
+    await sender.drain();
+    expect(await pending(store)).toBe(0);
+  });
+
+  it("closes within its cap with a receiver that never answers, and keeps the delivery", async () => {
+    const store = await saved("a");
+    const sender = new DeliverySender(store, () => new Promise(() => undefined), {
+      stopCapMs: 100,
+    });
+    sender.wake();
+    const started = Date.now();
+    await sender.stop();
+    expect(Date.now() - started).toBeLessThan(1000);
+    expect(await pending(store)).toBe(1);
+  });
+
+  it("is retried by the sweep after a failed run followed by silence", async () => {
+    const store = await saved("a");
+    let failures = 1;
+    const flaky: typeof store.record = (...args) =>
+      failures-- > 0 ? Promise.reject(new Error("database gone")) : store.record(...args);
+    const errors: unknown[] = [];
+    const sender = new DeliverySender(
+      { receivers: (n) => store.receivers(n), due: (...a) => store.due(...a), record: flaky },
+      async () => true,
+      { onError: (e) => errors.push(e) },
+    );
+    const stop = startSweep(() => sender.wake(), 5);
+    await expect.poll(() => pending(store)).toBe(0);
+    stop();
+    expect(errors).toHaveLength(1);
+  });
+});
+
+describe("outbox sweep", () => {
+  it("leaves nothing stuck when a run fails and no request follows", async () => {
+    const pendingEvents = [{ seq: 1, event: { type: "A" } }];
+    let failures = 1;
+    const log = {
+      undispatched: async () => [...pendingEvents],
+      markDispatched: async () => void pendingEvents.pop(),
+    } as unknown as MemoryStore;
+    const dispatcher = new OutboxDispatcher(log, [
+      {
+        async notify() {
+          if (failures-- > 0) throw new Error("transient");
+        },
+      },
+    ]);
+    const stop = startSweep(() => dispatcher.wake(() => undefined), 5);
+    await expect.poll(() => pendingEvents.length).toBe(0);
+    stop();
   });
 });

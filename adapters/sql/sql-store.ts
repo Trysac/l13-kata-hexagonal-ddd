@@ -17,12 +17,15 @@ import { DomainError, type AggregateRoot, type DomainEvent } from "#domain/share
 import { toCloudEvent } from "#application/events.ts";
 import type {
   EventLog,
+  DeliveryLog,
+  NewDelivery,
   Repositories,
   StoredEvent,
   UnitContext,
   UnitOfWork,
 } from "#application/ports.ts";
 import type { DB } from "#shared/db.ts";
+import { pruneDeliveries, sqlDeliveryQueue } from "#shared/delivery.ts";
 
 type Tx = Transaction<DB>;
 const inst = (d: Date | string) => Temporal.Instant.fromEpochMilliseconds(new Date(d).getTime());
@@ -31,10 +34,50 @@ const extensionsJson = (list: readonly DeadlineExtension[]) =>
   JSON.stringify(list.map((e) => ({ ...e, at: e.at.toString() })));
 const json = (v: unknown) => JSON.stringify(v);
 
-export class SqlStore implements UnitOfWork, EventLog {
+export class SqlStore implements UnitOfWork, EventLog, DeliveryLog {
   private readonly db: Kysely<DB>;
   constructor(db: Kysely<DB>) {
     this.db = db;
+  }
+
+  receivers(now: Date) {
+    return sqlDeliveryQueue(this.db).receivers(now);
+  }
+  due(webhookId: string, now: Date, limit: number) {
+    return sqlDeliveryQueue(this.db).due(webhookId, now, limit);
+  }
+  record(...args: Parameters<DeliveryLog["record"]>) {
+    return sqlDeliveryQueue(this.db).record(...args);
+  }
+  pruneDeliveries(seconds: number, limit: number) {
+    return pruneDeliveries(this.db, seconds, limit);
+  }
+
+  async settle(seqs: number[], deliveries: NewDelivery[]): Promise<void> {
+    await this.db.transaction().execute(async (tx) => {
+      const now = new Date();
+      // chunked: one statement takes a limited number of parameters
+      for (let i = 0; i < deliveries.length; i += 1000)
+        await tx
+          .insertInto("webhook_deliveries")
+          .values(
+            deliveries.slice(i, i + 1000).map((d) => ({
+              webhook_id: d.webhookId,
+              url: d.url,
+              headers: json(d.headers),
+              body: d.body,
+              at: d.at,
+              next_attempt_at: now,
+            })),
+          )
+          .execute();
+      if (seqs.length > 0)
+        await tx
+          .updateTable("outbox")
+          .set({ dispatched: true })
+          .where("seq", "in", seqs.map(String))
+          .execute();
+    });
   }
 
   run<T>(ctx: UnitContext, work: (r: Repositories) => Promise<T>): Promise<T> {
