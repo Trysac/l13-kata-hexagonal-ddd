@@ -42,20 +42,37 @@ The status counters of the server showed only the 200s of the load besides the s
 Latency is still above the profile's 500 ms gate. The five-run comparison has not been repeated on 1.1.2.
 Other jobs were running on the machine, so rates are not comparable with the night run.
 
-Two earlier runs on the same code also kept the server up but reported errors, whose status codes were not
-recorded (no connection failure, nothing in the server log):
+Two earlier runs on the same code also kept the server up but reported errors:
 
 | Run | requests | errors | peak memory | File |
 | --- | --- | --- | --- | --- |
 | 65 min | 810298 | 21.04 % | 116 MiB | `sustained-hexagonal-65m.json` |
 | 58 min | 536832 | 5.27 % | 120 MiB | `sustained-hexagonal-58m.json` |
 
-The load script takes its tokens once and they last one hour, which would explain the 65-minute run as 401s
-after minute 60; for the 58-minute run that is only a guess. Keep `--duration` well under an hour.
+## Where those errors came from: expired load tokens
 
-The outbox is never pruned: PostgreSQL, whose data lives in memory in this compose file, used 637 of its
-768 MiB with 285,000 events. A longer load than the ones above could reach that limit.
+The load script took its tokens once and they last one hour of wall clock. A 62-minute run with the errors
+counted by operation and status (`tokens-and-retention-62m.json`) reported 49,186 errors, all `401` on votes,
+and nothing else: no 5xx, no refused or reset connection. The first ones appear one hour after the tokens
+were issued. The 58-minute run crossed the hour too: its samples show about 61 minutes of wall clock between
+the start and the end of the load (the virtual machine's clock runs ahead of the timer k6 uses; 44 s of
+drift were measured in the 62-minute run). The script now renews each token after 45 minutes and reports
+errors by operation and status; a 4-minute run renewing every 60 s made 600 renewals with no error.
 
-The control has no such dispatcher in test mode: it only stores the deliveries. Outside test mode it posts
-the pending deliveries after every response, with nothing to stop two passes from sending the same one; not
-measured here and not changed.
+PostgreSQL did not run out of room: at most 456 MiB of its 768, no swap, no out-of-memory kill, and 327 MB
+of a 10 GB data tmpfs.
+
+## Outbox retention
+
+Delivered events were never removed. They now are, after `KATAJAM_OUTBOX_RETENTION_SECONDS` (one day by
+default, 900 s in `compose.yaml`). With 600 s in the 62-minute run, the outbox stopped growing after about
+ten minutes and stayed between about 50,000 and 61,000 rows (43 to 52 MB) until the load ended
+(`tokens-and-retention-62m-samples.txt`). PostgreSQL's memory stopped growing with it; the server's stayed
+under 117 MiB. That run was the last code change to the server.
+
+## Layered control
+
+It has no outbox dispatcher. Outside test mode it posts the pending webhook deliveries after every
+response, and those passes overlapped: in a test, 20 concurrent requests posted 250 deliveries 5,000 times.
+One pass now runs at a time, 100 deliveries per read (`test/webhook-pending.test.ts`). Its outbox follows
+the same retention. Its `webhook_deliveries` table is still never emptied.

@@ -224,6 +224,8 @@ v1.1.1: in 40 s runs the hexagonal side went from 45 to 117-144 requests/s and p
 1.8-2.2 s; the full run has not been repeated ([`evidence/2026-12-29/`](evidence/2026-12-29/README.md)).
 A night run of 1.1.1 then lost the hexagonal server to a memory leak under load, fixed in 1.1.2
 ([`evidence/2026-12-30/`](evidence/2026-12-30/README.md)).
+Delivered outbox events are removed after `KATAJAM_OUTBOX_RETENTION_SECONDS` (one day by default, 900 s
+in `compose.yaml`).
 Status:
 [`odd/tasks/docker-phase.md`](odd/tasks/docker-phase.md).
 

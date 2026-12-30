@@ -219,7 +219,8 @@ hexagonal 26,5 peticiones/s, p95 13,2 s. La causa está corregida en v1.1.1: en 
 lado hexagonal pasó de 45 a 117-144 peticiones/s y el p95 de 6,7-7,4 s a 1,8-2,2 s; la ejecución completa no
 se ha repetido ([`evidence/2026-12-29/`](evidence/2026-12-29/README.md)). Una ejecución nocturna de 1.1.1 perdió
 después el servidor hexagonal por quedarse sin memoria bajo carga, corregido en 1.1.2
-([`evidence/2026-12-30/`](evidence/2026-12-30/README.md)). Estado y cifras:
+([`evidence/2026-12-30/`](evidence/2026-12-30/README.md)). Los eventos entregados del outbox se borran pasados
+`KATAJAM_OUTBOX_RETENTION_SECONDS` segundos (un día por defecto, 900 en `compose.yaml`). Estado y cifras:
 [`odd/tasks/docker-phase.md`](odd/tasks/docker-phase.md).
 
 ## Más
