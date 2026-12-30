@@ -222,6 +222,8 @@ notifier delivers to Mailpit and the HTTP traces reach Jaeger. `make docker-load
 layered control 142 requests/s, p95 1.79 s; hexagonal 26.5 requests/s, p95 13.2 s. The cause is fixed in
 v1.1.1: in 40 s runs the hexagonal side went from 45 to 117-144 requests/s and p95 from 6.7-7.4 s to
 1.8-2.2 s; the full run has not been repeated ([`evidence/2026-12-29/`](evidence/2026-12-29/README.md)).
+A night run of 1.1.1 then lost the hexagonal server to a memory leak under load, fixed in 1.1.2
+([`evidence/2026-12-30/`](evidence/2026-12-30/README.md)).
 Status:
 [`odd/tasks/docker-phase.md`](odd/tasks/docker-phase.md).
 
