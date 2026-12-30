@@ -69,6 +69,8 @@ Option 2.
   attempt and after a restart, so a receiver drops repeats by it. A crash in the middle of a
   dispatch batch also hands up to 100 events to the in-memory notifiers again (e-mail), with the
   same event id.
+- **Order.** The deliveries of one webhook may arrive out of order: a receiver orders them by the
+  event, not by arrival. At most 32 webhooks are served at a time; the rest wait for a free lane.
 - **Retention.** Dispatched events and finished deliveries (`delivered` or `failed`) are removed
   once they are older than `KATAJAM_OUTBOX_RETENTION_SECONDS` (one day by default).
 - **E-mail** (`SMTP_URL`, `adapters/notifications/smtp.ts`) also runs off the chain: one message at a

@@ -75,7 +75,8 @@ under 117 MiB. That run was the last code change to the server.
 It has no outbox dispatcher. Outside test mode it posts the pending webhook deliveries after every
 response, and those passes overlapped: in a test, 20 concurrent requests posted 250 deliveries 5,000 times.
 One pass now runs at a time, 100 deliveries per read (`test/webhook-pending.test.ts`). Its outbox follows
-the same retention. Its `webhook_deliveries` table is still never emptied.
+the same retention. Its `webhook_deliveries` table was not emptied in
+this run; its finished rows are removed with the same retention since 1.1.2 (see `CHANGELOG.md`, 1.1.2).
 
 ## Saved webhook deliveries
 

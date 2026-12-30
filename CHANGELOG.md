@@ -14,12 +14,18 @@ pinned in `kata.config.json` (`spec-v1.0.0`).
 - Layered control: the passes that post the pending webhook deliveries overlapped, so one delivery could be posted once per concurrent request, and each pass read the whole backlog. One pass runs at a time, in batches of 100.
 - Hexagonal webhooks waited in a queue of 1,000 in memory while their event was already marked dispatched: the rest of a backlog was dropped without a trace and a close lost what was queued. Deliveries are now saved in the database in the transaction that marks the event, and posted from there.
 - A failed dispatch or delivery run followed by no request, or a restart, left work pending: both implementations now run one pass at start-up and one every 500 ms.
-- A dead webhook receiver no longer delays the others; closing waits at most 5 s for the posts in hand (the control waited for the whole backlog).
+- A dead webhook receiver no longer delays the others while at most 32 receivers have pending deliveries (see the known limits); closing waits at most 5 s for the posts in hand (the control waited for the whole backlog).
 - `webhook_deliveries` has partial indexes and its finished rows are removed with the same retention as the outbox. Each request carries `KataJam-Delivery-Id`, the same when it is repeated.
 - The load profile renews its tokens (they last an hour) and counts errors by operation and status.
 
 ### Added
 - `make docker-load` keeps the end state and the log of each server when a run fails (`<app>-failure.log`); `scripts/load.ts --only <app>`.
+
+### Known limits
+- The sender works for 32 webhooks at a time. With more dead receivers than that, a healthy one waits: 40 s with 40 dead receivers, 30 ms with 10.
+- The order of the deliveries of one webhook is not guaranteed; the control posted each pass in order before.
+- Mail still waits in a queue of 1,000 in memory: what does not fit, or is queued at a restart, is lost without a record.
+- The pending deliveries of a dead receiver under heavy traffic can grow without a limit in the database.
 
 ## [1.1.1] — 2026-12-29
 
