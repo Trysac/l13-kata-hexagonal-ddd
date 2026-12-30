@@ -1,5 +1,10 @@
 # Security notes
 
+## 2026-12-30
+
+- OSV-Scanner reported GHSA-p9q2-3w37-w9wr (moderate) on `minimatch` 11.0.10, a development dependency. The
+  override now asks for 11.0.25, the first fixed version.
+
 ## 2026-12-26 (Linux, `fix/cierre-57`)
 
 - `make ci`: gitleaks, `pnpm audit`, OSV-Scanner (570 packages of `pnpm-lock.yaml`) and Semgrep report no findings.
