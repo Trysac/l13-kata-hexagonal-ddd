@@ -2,7 +2,7 @@
 // by scripts/docker-load.sh. Each run starts from an empty database, loads the seed through the API,
 // moves the test clock into judging and runs k6 in a container; then 50 concurrent PUTs of one
 // (rater, submission) pair must store exactly one rating and answer no 5xx. Results and medians go to evidence/.
-//   node scripts/load.ts [--vus 200] [--duration 5m] [--runs 5] --out evidence/<date>
+//   node scripts/load.ts [--vus 200] [--duration 5m] [--runs 5] [--only hexagonal] --out evidence/<date>
 import { execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -20,6 +20,7 @@ const { values } = parseArgs({
     duration: { type: "string", default: "5m" },
     runs: { type: "string", default: "5" },
     out: { type: "string", default: "evidence/local" },
+    only: { type: "string" },
   },
 });
 const out = resolve(repoRoot, values.out!);
@@ -74,7 +75,9 @@ const summary: Record<string, unknown> = {
   duration: values.duration,
   runs: Number(values.runs),
 };
-for (const [app, port] of Object.entries(TARGETS)) {
+const targets = Object.entries(TARGETS).filter(([app]) => !values.only || app === values.only);
+if (targets.length === 0) throw new Error(`--only ${values.only}: hexagonal or control`);
+for (const [app, port] of targets) {
   const base = `http://127.0.0.1:${port}`;
   const rows = [];
   for (let run = 1; run <= Number(values.runs); run++) {
