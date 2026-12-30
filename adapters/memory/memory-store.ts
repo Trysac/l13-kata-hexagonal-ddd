@@ -95,12 +95,16 @@ export class MemoryStore implements UnitOfWork, EventLog {
       this.t.outbox.filter((e) => e.seq > seq).map(({ seq: s, event }) => ({ seq: s, event })),
     );
   }
-  undispatched(): Promise<StoredEvent[]> {
+  undispatched(limit?: number): Promise<StoredEvent[]> {
     return this.queued(() =>
       this.t.outbox.filter((e) => !e.dispatched).map(({ seq, event }) => ({ seq, event })),
-    );
+    ).then((list) => list.slice(0, limit));
   }
-  markDispatched(seq: number): Promise<void> {
+  async markDispatched(...seqs: number[]): Promise<void> {
+    for (const seq of seqs) await this.markOne(seq);
+  }
+
+  private markOne(seq: number): Promise<void> {
     return this.queued(() => {
       const e = this.t.outbox.find((x) => x.seq === seq);
       if (e) e.dispatched = true;

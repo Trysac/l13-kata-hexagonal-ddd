@@ -143,12 +143,15 @@ export interface StoredEvent {
 
 export interface EventLog {
   after(seq: number): Promise<StoredEvent[]>;
-  undispatched(): Promise<StoredEvent[]>;
-  markDispatched(seq: number): Promise<void>;
+  /** Oldest first; at most `limit` of them. */
+  undispatched(limit?: number): Promise<StoredEvent[]>;
+  markDispatched(...seqs: number[]): Promise<void>;
 }
 
 /** Integration side: e-mail and webhooks. Called by the outbox dispatcher after commit. */
 export interface Notifier {
+  /** Optional: reads once what `notify` will need for these events. */
+  prepare?(events: Record<string, unknown>[]): Promise<void>;
   notify(event: Record<string, unknown>): Promise<void>;
 }
 

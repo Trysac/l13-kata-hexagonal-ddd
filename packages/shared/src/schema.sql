@@ -171,6 +171,7 @@ create table if not exists outbox (
   event jsonb not null,
   dispatched boolean not null default false
 );
+create index if not exists outbox_pending on outbox (seq) where not dispatched;
 
 create table if not exists idempotency_keys (
   scope text primary key,

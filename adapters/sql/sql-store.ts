@@ -50,20 +50,22 @@ export class SqlStore implements UnitOfWork, EventLog {
       .execute();
     return rows.map((r) => ({ seq: Number(r.seq), event: r.event }));
   }
-  async undispatched(): Promise<StoredEvent[]> {
-    const rows = await this.db
+  async undispatched(limit?: number): Promise<StoredEvent[]> {
+    let query = this.db
       .selectFrom("outbox")
       .select(["seq", "event"])
       .where("dispatched", "=", false)
-      .orderBy("seq")
-      .execute();
+      .orderBy("seq");
+    if (limit !== undefined) query = query.limit(limit);
+    const rows = await query.execute();
     return rows.map((r) => ({ seq: Number(r.seq), event: r.event }));
   }
-  async markDispatched(seq: number): Promise<void> {
+  async markDispatched(...seqs: number[]): Promise<void> {
+    if (seqs.length === 0) return;
     await this.db
       .updateTable("outbox")
       .set({ dispatched: true })
-      .where("seq", "=", String(seq))
+      .where("seq", "in", seqs.map(String))
       .execute();
   }
 

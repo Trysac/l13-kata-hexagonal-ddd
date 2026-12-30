@@ -15,8 +15,8 @@ class Log implements EventLog {
   async undispatched() {
     return this.events.filter((e) => !e.dispatched).map(({ seq, event }) => ({ seq, event }));
   }
-  async markDispatched(seq: number) {
-    this.events.find((e) => e.seq === seq)!.dispatched = true;
+  async markDispatched(...seqs: number[]) {
+    for (const e of this.events) if (seqs.includes(e.seq)) e.dispatched = true;
   }
 }
 
@@ -56,5 +56,40 @@ describe("outbox dispatcher", () => {
     log.add("B");
     await Promise.all([dispatcher.dispatch(), dispatcher.dispatch()]);
     expect(seen).toEqual(["A", "B"]);
+  });
+
+  // Nightly load, 2026-12-29: the server ran out of heap. Every request queued one more drain, and each
+  // drain read the whole backlog into memory.
+  it("reads the backlog in bounded batches", async () => {
+    const reads: number[] = [];
+    class Counting extends Log {
+      override async undispatched(limit?: number) {
+        const batch = (await super.undispatched()).slice(0, limit);
+        reads.push(batch.length);
+        return batch;
+      }
+    }
+    const log = new Counting();
+    for (let i = 0; i < 950; i++) log.add("E");
+    await new OutboxDispatcher(log, []).dispatch();
+    expect(Math.max(...reads)).toBeLessThanOrEqual(100);
+    expect(log.events.filter((e) => !e.dispatched)).toEqual([]);
+  });
+
+  it("requests that arrive while a dispatch runs add one run, not one each", async () => {
+    let reads = 0;
+    class Counting extends Log {
+      override async undispatched() {
+        reads += 1;
+        return super.undispatched();
+      }
+    }
+    const log = new Counting();
+    const slow = { notify: () => new Promise<void>((r) => setTimeout(r, 20)) };
+    const dispatcher = new OutboxDispatcher(log, [slow]);
+    log.add("A");
+    await Promise.all(Array.from({ length: 1000 }, () => dispatcher.dispatch()));
+    expect(reads).toBeLessThanOrEqual(3);
+    expect(await log.undispatched()).toEqual([]);
   });
 });

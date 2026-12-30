@@ -697,5 +697,20 @@ export function portContract(
       expect(await s.undispatched()).toEqual([]);
       expect(await s.after(0)).toHaveLength(1);
     });
+
+    it("event log: a limited read takes the oldest, and several events are marked at once", async () => {
+      const s = await make();
+      await s.run({}, async (r) => {
+        await r.users.add(newUser("o1", "olga", "organizer"));
+        for (const n of [1, 2, 3])
+          await r.jams.save(Jam.schedule(`j${n}`, "o1", newJam(`jam-${n}`), T0));
+      });
+      const two = await s.undispatched(2);
+      expect(two).toHaveLength(2);
+      await s.markDispatched(...two.map((e) => e.seq));
+      const rest = await s.undispatched(2);
+      expect(rest).toHaveLength(1);
+      expect(rest[0]!.seq).toBeGreaterThan(two[1]!.seq);
+    });
   });
 }

@@ -4,10 +4,14 @@
 // two would hand the same event over twice.
 import type { EventLog, Notifier } from "#application/ports.ts";
 
+const BATCH = 100;
+
 export class OutboxDispatcher {
   private readonly log: EventLog;
   private readonly notifiers: Notifier[];
-  private running: Promise<void> = Promise.resolve();
+  private pump: Promise<void> | null = null;
+  private again = false;
+  private stopped = false;
 
   constructor(log: EventLog, notifiers: Notifier[]) {
     this.log = log;
@@ -15,22 +19,61 @@ export class OutboxDispatcher {
   }
 
   /**
-   * Dispatches pending events; calls are serialized so each event is handed over once. A failing
-   * notifier stops the run before its event is marked: the event stays undispatched and the next
-   * dispatch retries it (at least once). The chain continues from a settled promise, so one
-   * rejected run never rejects the later ones.
+   * Dispatches the pending events. One run at a time, so each event is handed over once; calls made
+   * while it runs share it and add a single pass. A failing notifier stops the run before its event
+   * is marked: the event stays undispatched and the next dispatch retries it (at least once).
    */
   dispatch(): Promise<void> {
-    const run = this.running.then(() => this.drain());
-    this.running = run.catch(() => undefined);
-    return run;
+    this.again = true;
+    this.pump ??= this.run();
+    return this.pump;
   }
 
-  private async drain(): Promise<void> {
-    for (const { seq, event } of await this.log.undispatched()) {
-      for (const n of this.notifiers) await n.notify(event);
-      await this.log.markDispatched(seq);
+  /** Asks for a dispatch without waiting: nothing is kept per caller, however many ask. */
+  wake(onError: (e: unknown) => void): void {
+    if (this.pump) this.again = true;
+    else void this.dispatch().catch(onError);
+  }
+
+  /** Ends the run after the event in hand; what is left stays in the outbox. */
+  async stop(): Promise<void> {
+    this.stopped = true;
+    await this.pump?.catch(() => undefined);
+  }
+
+  private async run(): Promise<void> {
+    await undefined; // `pump` is assigned before `finally` can clear it
+    try {
+      while (this.again && !this.stopped) {
+        this.again = false;
+        await this.drain();
+      }
+    } finally {
+      this.pump = null;
     }
+  }
+
+  // Bounded batches: the backlog stays in the database, not in the heap.
+  private async drain(): Promise<void> {
+    let read: number;
+    do {
+      const batch = await this.log.undispatched(BATCH);
+      read = batch.length;
+      if (read === 0) return;
+      const events = batch.map((b) => b.event);
+      for (const n of this.notifiers) await n.prepare?.(events);
+      // one write for the batch: a round trip per event is what the dispatcher cannot afford under load
+      const done: number[] = [];
+      try {
+        for (const { seq, event } of batch) {
+          if (this.stopped) return;
+          for (const n of this.notifiers) await n.notify(event);
+          done.push(seq);
+        }
+      } finally {
+        if (done.length > 0) await this.log.markDispatched(...done);
+      }
+    } while (read === BATCH);
   }
 }
 

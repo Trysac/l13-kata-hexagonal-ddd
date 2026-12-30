@@ -44,6 +44,8 @@ export async function createServer(
   let uow: UnitOfWork & EventLog & { fingerprint(): unknown };
   let reset: () => Promise<void>;
   let closeStore: () => Promise<void>;
+  // what the outbox dispatcher reads and marks: the same store, except on PostgreSQL
+  let outbox: (UnitOfWork & EventLog) | null = null;
   if (opts.store === "memory") {
     const mem = new MemoryStore();
     uow = mem;
@@ -59,21 +61,32 @@ export async function createServer(
     uow = new SqlStore(database.db);
     reset = () => database.reset();
     closeStore = () => database.close();
+    if (opts.store === "postgres") {
+      // its own connection: behind the requests in the shared pool the dispatcher fell behind them
+      const own = await openPostgres(opts.databaseUrl!, 1);
+      outbox = new SqlStore(own.db);
+      closeStore = async () => {
+        await own.close();
+        await database.close();
+      };
+    }
   }
   const idempotency = new MemoryIdempotencyStore();
-  const uc = createUseCases({
-    uow,
+  const dependencies: Omit<Parameters<typeof createUseCases>[0], "uow"> = {
     clock,
     ids: { next: (prefix) => `${prefix}_${randomBytes(6).toString("hex")}` },
     secrets: { generate: () => randomBytes(32).toString("hex") },
     hasher: { sha256Hex: (text) => createHash("sha256").update(text).digest("hex") },
     cover: coverSvg,
-  });
+  };
+  const uc = createUseCases({ uow, ...dependencies });
+  const outboxUc = outbox ? createUseCases({ uow: outbox, ...dependencies }) : uc;
   // test mode captures webhook deliveries instead of sending them (CS3)
   const captured = new CapturingTransport();
   const webhooks = new WebhookNotifier(
-    (event) => uc.webhookTargets(event),
+    (event) => outboxUc.webhookTargets(event),
     opts.webhookTransport ?? (opts.testMode ? captured : new FetchTransport()),
+    { lookup: (events) => outboxUc.webhookTargetsOf(events) },
   );
   // CS5 (I9): the idempotency cache is a projection; pseudonymize it on ParticipantDeleted
   const cachePseudonymizer = {
@@ -92,7 +105,7 @@ export async function createServer(
       })
     : null;
   // webhooks and e-mail only queue here: a receiver or mail server that is down stops no other event
-  const dispatcher = new OutboxDispatcher(uow, [
+  const dispatcher = new OutboxDispatcher(outbox ?? uow, [
     cachePseudonymizer,
     new LogNotifier(),
     webhooks,
@@ -120,13 +133,14 @@ export async function createServer(
   if (opts.testMode)
     chassis.app.get("/__test__/webhook-deliveries", async () => ({ data: captured.deliveries }));
   chassis.app.addHook("onResponse", async () => {
-    // a failed run leaves its event undispatched; the next dispatch retries it
-    await dispatcher.dispatch().catch((e: unknown) => console.error("outbox dispatch failed", e));
+    // not awaited, or each request would wait here; a failed run is retried by the next one
+    dispatcher.wake((e) => console.error("outbox dispatch failed", e));
   });
   return {
     ...chassis,
     close: async () => {
       await chassis.app.close();
+      await dispatcher.stop();
       await mail?.close();
       await closeStore();
     },

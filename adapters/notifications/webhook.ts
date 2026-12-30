@@ -15,6 +15,8 @@ export interface WebhookTransport {
 }
 
 export interface WebhookNotifierOptions {
+  /** The targets of several events in one read, in their order. */
+  lookup?: (events: Record<string, unknown>[]) => Promise<WebhookTarget[][]>;
   attempts?: number;
   baseDelayMs?: number;
   sleep?: (ms: number) => Promise<void>;
@@ -26,6 +28,7 @@ export interface WebhookNotifierOptions {
 
 export class WebhookNotifier implements Notifier {
   private readonly targets: (event: Record<string, unknown>) => Promise<WebhookTarget[]>;
+  private readonly lookup: WebhookNotifierOptions["lookup"];
   private readonly transport: WebhookTransport;
   private readonly attempts: number;
   private readonly baseDelayMs: number;
@@ -45,6 +48,7 @@ export class WebhookNotifier implements Notifier {
     opts: WebhookNotifierOptions = {},
   ) {
     this.targets = targets;
+    this.lookup = opts.lookup;
     this.transport = transport;
     this.attempts = opts.attempts ?? 4;
     this.baseDelayMs = opts.baseDelayMs ?? 500;
@@ -53,8 +57,17 @@ export class WebhookNotifier implements Notifier {
     this.maxQueued = opts.maxQueued ?? 1000;
   }
 
+  /** Targets read ahead for a batch of events (`opts.lookup`). */
+  private readonly ready = new WeakMap<object, WebhookTarget[]>();
+
+  async prepare(events: Record<string, unknown>[]): Promise<void> {
+    if (!this.lookup) return;
+    const found = await this.lookup(events);
+    events.forEach((event, i) => this.ready.set(event, found[i]!));
+  }
+
   async notify(event: Record<string, unknown>): Promise<void> {
-    const targets = await this.targets(event);
+    const targets = this.ready.get(event) ?? (await this.targets(event));
     if (targets.length === 0) return;
     const body = JSON.stringify(event);
     const envelope = { id: String(event.id), time: String(event.time) };

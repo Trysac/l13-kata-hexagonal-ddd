@@ -549,15 +549,30 @@ export function createUseCases(d: Dependencies) {
 
     /** The subscriptions that want this published event: same jam, listed type. */
     async webhookTargets(event: Record<string, unknown>): Promise<WebhookTarget[]> {
-      const data = (event.data ?? {}) as Record<string, unknown>;
-      const slug = data.slug ?? data.jamSlug;
-      if (typeof slug !== "string" || typeof event.type !== "string") return [];
-      const type = event.type;
-      return uow.run({}, async (r) =>
-        (await r.webhooks.ofJam(slug))
-          .filter((w) => w.wants(type, slug))
-          .map((w) => ({ webhookId: w.id, url: w.state.url, secret: w.state.secret })),
-      );
+      return (await this.webhookTargetsOf([event]))[0]!;
+    },
+
+    /** The targets of each event, reading the webhooks of each jam once. */
+    async webhookTargetsOf(events: Record<string, unknown>[]): Promise<WebhookTarget[][]> {
+      const slugs = events.map((event) => {
+        const data = (event.data ?? {}) as Record<string, unknown>;
+        const slug = data.slug ?? data.jamSlug;
+        return typeof slug === "string" && typeof event.type === "string" ? slug : null;
+      });
+      const wanted = [...new Set(slugs.filter((slug) => slug !== null))];
+      if (wanted.length === 0) return events.map(() => []);
+      return uow.run({}, async (r) => {
+        const hooks = new Map<string, Awaited<ReturnType<typeof r.webhooks.ofJam>>>();
+        for (const slug of wanted) hooks.set(slug, await r.webhooks.ofJam(slug));
+        return events.map((event, i) => {
+          const slug = slugs[i];
+          if (!slug) return [];
+          return hooks
+            .get(slug)!
+            .filter((w) => w.wants(event.type as string, slug))
+            .map((w) => ({ webhookId: w.id, url: w.state.url, secret: w.state.secret }));
+        });
+      });
     },
 
     // ---------------------------------------------------------------- results (I7, I8)
