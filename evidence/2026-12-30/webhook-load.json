@@ -1,0 +1,55 @@
+{
+  "note": "Real webhooks, test mode off: HTTPS receiver with a throwaway certificate, PostgreSQL 17 in a container, server as a host process killed once with SIGKILL at half time. 30 s of members joining and leaving. produced = events of the subscribed types; lost = never received; repeatedPosts = posts beyond one per event; pending/undispatched at the kill; drainMs = from the end of the load until nothing pending. unreachable and 401 are the restart window and the tokens of the previous process.",
+  "runs": [
+    {
+      "main": "apps/server/main.ts",
+      "seconds": 30,
+      "produced": 4787,
+      "lost": 0,
+      "posts": 4791,
+      "repeatedPosts": 4,
+      "eventsUnderTwoDeliveryIds": 0,
+      "badSignature": 0,
+      "atKill": {
+        "undispatched": 23,
+        "pending": 1305
+      },
+      "stuckPending": 0,
+      "failed": 0,
+      "drainMs": 5474,
+      "statuses": {
+        "200": 2554,
+        "201": 52,
+        "204": 2356,
+        "401": 50,
+        "409": 2,
+        "unreachable": 550
+      }
+    },
+    {
+      "main": "apps/control-layered/main.ts",
+      "seconds": 30,
+      "produced": 5454,
+      "lost": 0,
+      "posts": 5458,
+      "repeatedPosts": 4,
+      "eventsUnderTwoDeliveryIds": 0,
+      "badSignature": 0,
+      "atKill": {
+        "undispatched": null,
+        "pending": 2362
+      },
+      "stuckPending": 0,
+      "failed": 0,
+      "drainMs": 6045,
+      "statuses": {
+        "200": 2868,
+        "201": 52,
+        "204": 2688,
+        "401": 50,
+        "404": 1,
+        "unreachable": 434
+      }
+    }
+  ]
+}

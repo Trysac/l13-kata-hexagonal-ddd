@@ -76,3 +76,10 @@ It has no outbox dispatcher. Outside test mode it posts the pending webhook deli
 response, and those passes overlapped: in a test, 20 concurrent requests posted 250 deliveries 5,000 times.
 One pass now runs at a time, 100 deliveries per read (`test/webhook-pending.test.ts`). Its outbox follows
 the same retention. Its `webhook_deliveries` table is still never emptied.
+
+## Saved webhook deliveries
+
+`webhook-load.json`: a short load with real webhooks (test mode off) and one `SIGKILL` of the server
+at half time. Hexagonal: 4,787 events, 0 lost, 4 posted twice under the same delivery id, 0 left
+pending. Control: 5,454 events, 0 lost, 4 posted twice, 0 left pending. While the load ran the sender
+fell behind the requests (1,305 and 2,362 pending at the kill) and caught up in about 6 s after it.
