@@ -15,6 +15,7 @@ import { MemoryStore } from "#adapters/memory/memory-store.ts";
 import { SqlStore } from "#adapters/sql/sql-store.ts";
 import { registerRest } from "#adapters/rest/rest.ts";
 import { registerGraphql } from "#adapters/graphql/graphql.ts";
+import { outboxRetention, startRetention } from "#shared/retention.ts";
 import { LogNotifier, OutboxDispatcher } from "#adapters/notifications/dispatcher.ts";
 import {
   CapturingTransport,
@@ -33,6 +34,8 @@ export interface ServerOptions {
   /** smtp://host:port; e-mail notifications are only logged without it. */
   smtpUrl?: string;
   clockFixed?: string | null;
+  /** Age after which dispatched outbox events are removed; one day by default. */
+  outboxRetentionSeconds?: number;
   /** Overrides the webhook transport (tests); default: captured in test mode, fetch otherwise. */
   webhookTransport?: WebhookTransport;
 }
@@ -132,6 +135,11 @@ export async function createServer(
   registerGraphql(chassis, uc, { testMode: opts.testMode });
   if (opts.testMode)
     chassis.app.get("/__test__/webhook-deliveries", async () => ({ data: captured.deliveries }));
+  const retention = opts.outboxRetentionSeconds ?? outboxRetention(undefined);
+  const stopRetention = startRetention(
+    (limit) => (outbox ?? uow).prune(retention, limit),
+    retention,
+  );
   chassis.app.addHook("onResponse", async () => {
     // not awaited, or each request would wait here; a failed run is retried by the next one
     dispatcher.wake((e) => console.error("outbox dispatch failed", e));
@@ -141,6 +149,7 @@ export async function createServer(
     close: async () => {
       await chassis.app.close();
       await dispatcher.stop();
+      await stopRetention();
       await mail?.close();
       await closeStore();
     },
@@ -155,6 +164,7 @@ if (import.meta.main) {
       ? process.env.STORE
       : "pglite";
   const server = await createServer({
+    outboxRetentionSeconds: outboxRetention(process.env.KATAJAM_OUTBOX_RETENTION_SECONDS),
     testMode,
     store,
     clockFixed: process.env.KATAJAM_CLOCK_FIXED ?? null,

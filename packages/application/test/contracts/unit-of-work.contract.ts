@@ -698,6 +698,21 @@ export function portContract(
       expect(await s.after(0)).toHaveLength(1);
     });
 
+    it("event log: only dispatched events old enough are removed, a batch at a time", async () => {
+      const s = await make();
+      await s.run({}, async (r) => {
+        await r.users.add(newUser("o1", "olga", "organizer"));
+        for (const n of [1, 2, 3])
+          await r.jams.save(Jam.schedule(`j${n}`, "o1", newJam(`jam-${n}`), T0));
+      });
+      await s.markDispatched(...(await s.undispatched(2)).map((e) => e.seq));
+      expect(await s.prune(3600, 10)).toBe(0);
+      expect(await s.prune(0, 1)).toBe(1);
+      expect(await s.prune(0, 10)).toBe(1);
+      expect(await s.after(0)).toHaveLength(1);
+      expect(await s.undispatched()).toHaveLength(1);
+    });
+
     it("event log: a limited read takes the oldest, and several events are marked at once", async () => {
       const s = await make();
       await s.run({}, async (r) => {

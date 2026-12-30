@@ -172,6 +172,9 @@ create table if not exists outbox (
   dispatched boolean not null default false
 );
 create index if not exists outbox_pending on outbox (seq) where not dispatched;
+-- retention: delivered events are removed once they are this old
+alter table outbox add column if not exists recorded_at timestamptz not null default now();
+create index if not exists outbox_recorded on outbox (recorded_at);
 
 create table if not exists idempotency_keys (
   scope text primary key,

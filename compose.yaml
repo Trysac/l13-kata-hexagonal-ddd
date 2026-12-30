@@ -33,6 +33,7 @@ services:
         STORE: postgres,
         KATAJAM_TEST_MODE: "true",
         KATAJAM_PORT: "8080",
+        KATAJAM_OUTBOX_RETENTION_SECONDS: "${KATAJAM_OUTBOX_RETENTION_SECONDS:-900}",
         DATABASE_URL: "postgres://postgres:${POSTGRES_PASSWORD}@postgres:5432/server",
       }
     ports: ["127.0.0.1:21300:8080"]
@@ -54,6 +55,7 @@ services:
       {
         KATAJAM_TEST_MODE: "true",
         KATAJAM_PORT: "8080",
+        KATAJAM_OUTBOX_RETENTION_SECONDS: "${KATAJAM_OUTBOX_RETENTION_SECONDS:-900}",
         DATABASE_URL: "postgres://postgres:${POSTGRES_PASSWORD}@postgres:5432/control",
       }
     ports: ["127.0.0.1:21310:8080"]

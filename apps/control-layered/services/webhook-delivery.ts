@@ -8,6 +8,7 @@ import { webhookDeliveries, webhooks, type Tx } from "../repositories.ts";
 
 const MAX_ATTEMPTS = 4;
 const BASE_DELAY_MS = 500;
+const BATCH = 100;
 
 export async function queueDeliveries(tx: Tx, event: Record<string, unknown>): Promise<void> {
   const data = event.data as Record<string, unknown>;
@@ -42,13 +43,45 @@ export async function listDeliveries(tx: Tx): Promise<WebhookDelivery[]> {
   }));
 }
 
-/** Sends the pending deliveries that are due; `post` is fetch-based outside the tests. */
-export async function sendPending(
-  tx: Tx,
-  post: (d: { url: string; headers: Record<string, string>; body: string }) => Promise<boolean>,
-): Promise<void> {
+type Post = (d: { url: string; headers: Record<string, string>; body: string }) => Promise<boolean>;
+
+/** The pass running over each database, if any. */
+const passes = new WeakMap<object, { again: boolean; done: Promise<void> }>();
+
+/**
+ * Sends the pending deliveries that are due; `post` is fetch-based outside the tests. One pass runs
+ * at a time (two would post a delivery twice): a call made while one runs asks it for another round
+ * and returns at once. In process memory: one instance sends.
+ */
+export function sendPending(tx: Tx, post: Post): Promise<void> {
+  const running = passes.get(tx);
+  if (running) {
+    running.again = true;
+    return Promise.resolve();
+  }
+  const pass = { again: true, done: Promise.resolve() };
+  passes.set(tx, pass);
+  pass.done = (async () => {
+    try {
+      while (pass.again) {
+        pass.again = false;
+        while ((await sendBatch(tx, post)) === BATCH);
+      }
+    } finally {
+      passes.delete(tx);
+    }
+  })();
+  return pass.done;
+}
+
+/** Resolves when no pass is running (shutdown). */
+export const sendingDone = async (tx: Tx): Promise<void> =>
+  passes.get(tx)?.done.catch(() => undefined);
+
+async function sendBatch(tx: Tx, post: Post): Promise<number> {
   const now = Date.now();
-  for (const d of await webhookDeliveries.due(tx, new Date(now))) {
+  const due = await webhookDeliveries.due(tx, new Date(now), BATCH);
+  for (const d of due) {
     let ok: boolean;
     try {
       ok = await post({ url: d.url, headers: d.headers as Record<string, string>, body: d.body });
@@ -62,6 +95,7 @@ export async function sendPending(
       next_attempt_at: new Date(now + BASE_DELAY_MS * 2 ** (attempts - 1)),
     });
   }
+  return due.length;
 }
 
 /** One POST, 5 s timeout; redirects are not followed (a 3xx counts as a failed attempt). */

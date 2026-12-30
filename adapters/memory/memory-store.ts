@@ -32,7 +32,12 @@ interface Tables {
   conflicts: Map<string, Conflict>;
   results: Map<string, ResultSheetState>;
   webhooks: WebhookSubscriptionState[];
-  outbox: { seq: number; event: Record<string, unknown>; dispatched: boolean }[];
+  outbox: {
+    seq: number;
+    event: Record<string, unknown>;
+    dispatched: boolean;
+    recordedAt: number;
+  }[];
   counters: { seq: number; outbox: number };
 }
 
@@ -100,6 +105,16 @@ export class MemoryStore implements UnitOfWork, EventLog {
       this.t.outbox.filter((e) => !e.dispatched).map(({ seq, event }) => ({ seq, event })),
     ).then((list) => list.slice(0, limit));
   }
+  prune(seconds: number, limit: number): Promise<number> {
+    return this.queued(() => {
+      const before = Date.now() - seconds * 1000;
+      let gone = 0;
+      this.t.outbox = this.t.outbox.filter(
+        (e) => !(e.dispatched && e.recordedAt <= before && gone < limit && ++gone),
+      );
+      return gone;
+    });
+  }
   async markDispatched(...seqs: number[]): Promise<void> {
     for (const seq of seqs) await this.markOne(seq);
   }
@@ -149,6 +164,7 @@ export class MemoryStore implements UnitOfWork, EventLog {
           seq: t.counters.outbox,
           event: toCloudEvent(e, `evt_${randomBytes(6).toString("hex")}`, ctx),
           dispatched: false,
+          recordedAt: Date.now(),
         });
       }
     };

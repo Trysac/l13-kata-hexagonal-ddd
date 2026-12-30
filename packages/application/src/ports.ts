@@ -146,6 +146,11 @@ export interface EventLog {
   /** Oldest first; at most `limit` of them. */
   undispatched(limit?: number): Promise<StoredEvent[]>;
   markDispatched(...seqs: number[]): Promise<void>;
+  /**
+   * Removes up to `limit` dispatched events recorded `seconds` ago or earlier; returns how many.
+   * Events still waiting for dispatch are never removed.
+   */
+  prune(seconds: number, limit: number): Promise<number>;
 }
 
 /** Integration side: e-mail and webhooks. Called by the outbox dispatcher after commit. */

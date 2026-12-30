@@ -15,6 +15,9 @@ class Log implements EventLog {
   async undispatched() {
     return this.events.filter((e) => !e.dispatched).map(({ seq, event }) => ({ seq, event }));
   }
+  async prune() {
+    return 0;
+  }
   async markDispatched(...seqs: number[]) {
     for (const e of this.events) if (seqs.includes(e.seq)) e.dispatched = true;
   }

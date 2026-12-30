@@ -606,6 +606,13 @@ export const outbox = {
       .where("seq", ">", String(seq))
       .orderBy("seq")
       .execute(),
+  /** Every row is already delivered: its webhook deliveries were queued in the same transaction. */
+  prune: async (tx: Tx, seconds: number, limit: number) => {
+    const gone = await sql`delete from outbox where seq in (
+      select seq from outbox where recorded_at <= now() - make_interval(secs => ${seconds})
+      order by recorded_at limit ${limit} for update skip locked)`.execute(tx);
+    return Number(gone.numAffectedRows ?? 0);
+  },
 };
 
 /** CS3: webhook subscriptions (the secret signs every delivery). */
@@ -646,13 +653,14 @@ export const webhookDeliveries = {
       .values({ ...d, headers: json(d.headers) })
       .execute(),
   all: (tx: Tx) => tx.selectFrom("webhook_deliveries").selectAll().orderBy("seq").execute(),
-  due: (tx: Tx, now: Date) =>
+  due: (tx: Tx, now: Date, limit: number) =>
     tx
       .selectFrom("webhook_deliveries")
       .selectAll()
       .where("status", "=", "pending")
       .where("next_attempt_at", "<=", now)
       .orderBy("seq")
+      .limit(limit)
       .execute(),
   update: (
     tx: Tx,

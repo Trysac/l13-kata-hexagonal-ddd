@@ -5,10 +5,11 @@ import { createChassis, type Chassis, type IdempotencyStore } from "#shared/chas
 import { openPGlite, openPostgres } from "#shared/db.ts";
 import { startTracing } from "#shared/tracing.ts";
 import { DEFAULT_TEST_CLOCK, TestableClock } from "#shared/time.ts";
-import { idempotencyKeys, users, type UserRow } from "./repositories.ts";
+import { idempotencyKeys, outbox, users, type UserRow } from "./repositories.ts";
 import { events, fingerprint, registerRoutes } from "./routes.ts";
 import type { Services } from "./services/context.ts";
-import { httpPost, listDeliveries, sendPending } from "./services/webhook-delivery.ts";
+import { httpPost, listDeliveries, sendingDone, sendPending } from "./services/webhook-delivery.ts";
+import { outboxRetention, startRetention } from "#shared/retention.ts";
 
 export async function createControl(opts: {
   testMode: boolean;
@@ -16,12 +17,15 @@ export async function createControl(opts: {
   /** PostgreSQL URL (Docker phase); PGlite without it. */
   databaseUrl?: string;
   clockFixed?: string | null;
+  /** Age after which outbox rows are removed; one day by default. */
+  outboxRetentionSeconds?: number;
 }): Promise<Chassis<UserRow> & { close(): Promise<void> }> {
   const database = opts.databaseUrl
     ? await openPostgres(opts.databaseUrl)
     : await openPGlite(opts.dataDir);
   const clock = new TestableClock(opts.testMode ? (opts.clockFixed ?? DEFAULT_TEST_CLOCK) : null);
   const s: Services = { db: database.db, clock };
+  const retention = opts.outboxRetentionSeconds ?? outboxRetention(undefined);
   const store: IdempotencyStore = {
     async get(scope) {
       const row = await idempotencyKeys.get(s.db, scope);
@@ -57,11 +61,18 @@ export async function createControl(opts: {
     chassis.app.get("/__test__/webhook-deliveries", async () => ({
       data: await listDeliveries(s.db),
     }));
-  else chassis.app.addHook("onResponse", async () => sendPending(s.db, httpPost));
+  else
+    chassis.app.addHook("onResponse", async () => {
+      // not awaited: a request does not wait for the receivers
+      void sendPending(s.db, httpPost).catch((e: unknown) => console.error("webhooks failed", e));
+    });
+  const stopRetention = startRetention((limit) => outbox.prune(s.db, retention, limit), retention);
   return {
     ...chassis,
     close: async () => {
       await chassis.app.close();
+      await sendingDone(s.db);
+      await stopRetention();
       await database.close();
     },
   };
@@ -71,6 +82,7 @@ if (import.meta.main) {
   const port = Number(process.env.KATAJAM_PORT ?? 21310);
   const testMode = process.env.KATAJAM_TEST_MODE === "true";
   const control = await createControl({
+    outboxRetentionSeconds: outboxRetention(process.env.KATAJAM_OUTBOX_RETENTION_SECONDS),
     testMode,
     clockFixed: process.env.KATAJAM_CLOCK_FIXED ?? null,
     ...(process.env.KATAJAM_PGLITE_DIR ? { dataDir: process.env.KATAJAM_PGLITE_DIR } : {}),

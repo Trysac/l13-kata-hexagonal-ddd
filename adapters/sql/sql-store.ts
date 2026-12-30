@@ -60,6 +60,13 @@ export class SqlStore implements UnitOfWork, EventLog {
     const rows = await query.execute();
     return rows.map((r) => ({ seq: Number(r.seq), event: r.event }));
   }
+  async prune(seconds: number, limit: number): Promise<number> {
+    const gone = await sql`delete from outbox where seq in (
+      select seq from outbox
+      where dispatched and recorded_at <= now() - make_interval(secs => ${seconds})
+      order by recorded_at limit ${limit} for update skip locked)`.execute(this.db);
+    return Number(gone.numAffectedRows ?? 0);
+  }
   async markDispatched(...seqs: number[]): Promise<void> {
     if (seqs.length === 0) return;
     await this.db
