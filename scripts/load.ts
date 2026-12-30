@@ -97,6 +97,10 @@ for (const [app, port] of targets) {
           ...["-v", `${join(repoRoot, "load")}:/load:ro`, "-v", `${out}:/out`],
           ...[K6, "run", "--quiet", "-e", `BASE_URL=${base}`, "-e", `VUS=${values.vus}`],
           ...["-e", `DURATION=${values.duration}`, "-e", `RESULT_FILE=/out/${file}`],
+          // how old a load token gets before its VU renews it (load/k6/judging-rush.js)
+          ...(process.env.TOKEN_MAX_AGE_S
+            ? ["-e", `TOKEN_MAX_AGE_S=${process.env.TOKEN_MAX_AGE_S}`]
+            : []),
           "/load/k6/judging-rush.js",
         ],
         { stdio: ["ignore", "ignore", "inherit"] },
@@ -109,7 +113,7 @@ for (const [app, port] of targets) {
     const result = JSON.parse(readFileSync(join(out, file), "utf8"));
     const race = await raceProbe(base);
     console.log(
-      `   ${result.rps} req/s, p95 ${result.latencyMs.p95} ms, errors ${result.errorRate}, race ${race.stored} ${JSON.stringify(race.statuses)}`,
+      `   ${result.rps} req/s, p95 ${result.latencyMs.p95} ms, errors ${result.errorRate} ${JSON.stringify(result.errorsByStatus)}, renewals ${result.tokenRenewals}, race ${race.stored} ${JSON.stringify(race.statuses)}`,
     );
     rows.push({ run, thresholdsFailed, race, ...result });
   }

@@ -22,6 +22,31 @@ const CRITERIA = ["fun", "graphics", "audio", "theme"];
 
 const votes = new Counter("katajam_votes");
 const reads = new Counter("katajam_leaderboard_reads");
+const renewals = new Counter("katajam_token_renewals");
+// Every error, by operation and status (0: no response). Counters must exist before the test starts.
+const STATUSES = [0, 400, 401, 403, 404, 409, 415, 422, 429, 500, 502, 503, 504];
+const errors = {};
+for (const op of ["vote", "leaderboard"])
+  for (const status of STATUSES.concat("other"))
+    errors[`${op} ${status}`] = new Counter(`katajam_errors_${op}_${status}`);
+const countError = (op, status) =>
+  status < 400 && status > 0
+    ? null
+    : errors[`${op} ${STATUSES.includes(status) ? status : "other"}`].add(1);
+// Tokens last an hour (domain.md §2): each VU renews its own before that. 0 never renews.
+const TOKEN_MAX_AGE_S = Number(__ENV.TOKEN_MAX_AGE_S || 2700);
+let token = null;
+let issuedAt = 0;
+
+function login(n) {
+  const handle = `load-rater-${String(n).padStart(4, "0")}`;
+  const res = http.post(
+    `${BASE}/api/v1/auth/demo-token`,
+    JSON.stringify({ role: "participant", handle }),
+    { headers: { "content-type": "application/json" } },
+  );
+  return res.json("accessToken");
+}
 
 export const options = {
   scenarios: {
@@ -51,18 +76,8 @@ export function setup() {
   } while (cursor);
   if (submissions.length === 0) throw new Error(`no submissions in ${JAM}: load the seed first`);
   const tokens = [];
-  for (let i = 1; i <= RATERS; i++) {
-    const handle = `load-rater-${String(i).padStart(4, "0")}`;
-    const res = http.post(
-      `${BASE}/api/v1/auth/demo-token`,
-      JSON.stringify({ role: "participant", handle }),
-      {
-        headers: { "content-type": "application/json" },
-      },
-    );
-    tokens.push(res.json("accessToken"));
-  }
-  return { submissions, tokens };
+  for (let i = 1; i <= RATERS; i++) tokens.push(login(i));
+  return { submissions, tokens, issuedAt: Date.now() };
 }
 
 // Seeded per-VU generator (mulberry32) so two runs issue the same request mix (review: reproducibility).
@@ -79,7 +94,16 @@ function rand() {
 export default function (data) {
   if (rand() < 0.7) {
     const s = data.submissions[Math.floor(rand() * data.submissions.length)];
-    const token = data.tokens[(__VU - 1) % data.tokens.length];
+    const rater = (__VU - 1) % data.tokens.length;
+    if (token === null) {
+      token = data.tokens[rater];
+      issuedAt = data.issuedAt;
+    }
+    if (TOKEN_MAX_AGE_S > 0 && Date.now() - issuedAt > TOKEN_MAX_AGE_S * 1000) {
+      token = login(rater + 1);
+      issuedAt = Date.now();
+      renewals.add(1);
+    }
     const scores = {};
     for (const c of CRITERIA) scores[c] = 1 + Math.floor(rand() * 5);
     const res = http.put(
@@ -92,6 +116,7 @@ export default function (data) {
     );
     check(res, { "vote accepted": (r) => r.status === 200 || r.status === 201 });
     votes.add(1);
+    countError("vote", res.status);
   } else {
     // LEADERBOARD_JAM=winter-echoes-2027 reads the final (Bayesian) leaderboard instead
     const res = http.get(`${BASE}/api/v1/jams/${LEADERBOARD_JAM}/leaderboard`, {
@@ -99,6 +124,7 @@ export default function (data) {
     });
     check(res, { "leaderboard ok": (r) => r.status === 200 });
     reads.add(1);
+    countError("leaderboard", res.status);
   }
 }
 
@@ -121,6 +147,12 @@ export function handleSummary(data) {
     leaderboardReads: data.metrics.katajam_leaderboard_reads
       ? data.metrics.katajam_leaderboard_reads.values.count
       : 0,
+    errorsByStatus: Object.fromEntries(
+      Object.keys(errors)
+        .map((k) => [k, data.metrics[`katajam_errors_${k.replace(" ", "_")}`]?.values.count || 0])
+        .filter(([, n]) => n > 0),
+    ),
+    tokenRenewals: data.metrics.katajam_token_renewals?.values.count || 0,
     thresholdsPassed: Object.values(data.metrics).every(
       (m) => !m.thresholds || Object.values(m.thresholds).every((t) => t.ok),
     ),
