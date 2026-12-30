@@ -5,6 +5,14 @@ pinned in `kata.config.json` (`spec-v1.0.0`).
 
 ## [Unreleased]
 
+## [1.1.2] — 2026-12-30
+
+### Fixed
+- The hexagonal server ran out of heap under sustained load and exited. Every request queued one more pass of the outbox dispatcher, each pass read the whole backlog, and the backlog grew because the dispatcher shared the connection pool with the requests. Now requests that arrive during a pass add at most one more, the backlog is read in batches of 100, events are marked and webhook targets read once per batch, and on PostgreSQL the dispatcher has its own connection. New partial index `outbox_pending`.
+
+### Added
+- `make docker-load` keeps the end state and the log of each server when a run fails (`<app>-failure.log`); `scripts/load.ts --only <app>`.
+
 ## [1.1.1] — 2026-12-29
 
 ### Fixed
