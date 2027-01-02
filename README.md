@@ -218,12 +218,12 @@ listed under `pending` in `metrics/kata-metrics.json`.
 `make docker-phase` (2026-12-26, Linux): the whole acceptance suite passes on both implementations
 over PostgreSQL 17 (compose), the port contract passes on PostgreSQL with Testcontainers, the SMTP
 notifier delivers to Mailpit and the HTTP traces reach Jaeger. `make docker-load` runs the
-`judging-rush` load (D4). Run at full size on v1.1.0 (2026-12-29, 200 users, median of five 5-minute runs):
-layered control 142 requests/s, p95 1.79 s; hexagonal 26.5 requests/s, p95 13.2 s. The cause is fixed in
-v1.1.1: in 40 s runs the hexagonal side went from 45 to 117-144 requests/s and p95 from 6.7-7.4 s to
-1.8-2.2 s; the full run has not been repeated ([`evidence/2026-12-29/`](evidence/2026-12-29/README.md)).
-A night run of 1.1.1 then lost the hexagonal server to a memory leak under load, fixed in 1.1.2
-([`evidence/2026-12-30/`](evidence/2026-12-30/README.md)).
+`judging-rush` load (D4). Run at full size on v1.1.2 (2027-01-01, 200 users, median of five 5-minute runs each, no
+errors): layered control 154.5 requests/s, p95 1.62 s; hexagonal 202.6 requests/s, p95 1.16 s. Neither side meets
+the latency thresholds of the profile on this laptop ([`evidence/2027-01-01/`](evidence/2027-01-01/README.md)).
+It was not so at first: on v1.1.0 the hexagonal side gave 26.5 requests/s with p95 13.2 s
+([`evidence/2026-12-29/`](evidence/2026-12-29/README.md)), fixed in 1.1.1, and a night run of 1.1.1 then lost its server
+to a memory leak under load, fixed in 1.1.2 ([`evidence/2026-12-30/`](evidence/2026-12-30/README.md)).
 Delivered outbox events are removed after `KATAJAM_OUTBOX_RETENTION_SECONDS` (one day by default, 900 s
 in `compose.yaml`).
 Status:

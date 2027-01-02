@@ -1,0 +1,21 @@
+{
+  "schema": "katajam-load-result.v1",
+  "profile": "judging-rush",
+  "target": "http://127.0.0.1:21300",
+  "vus": 200,
+  "duration": "5m",
+  "requests": 64985,
+  "rps": 202.6,
+  "latencyMs": {
+    "p50": 1068.42,
+    "p95": 1158.45,
+    "p99": 3238.81,
+    "max": 3350.46
+  },
+  "errorRate": 0,
+  "votes": 45358,
+  "leaderboardReads": 19426,
+  "errorsByStatus": {},
+  "tokenRenewals": 0,
+  "thresholdsPassed": false
+}

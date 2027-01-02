@@ -5,6 +5,9 @@ pinned in `kata.config.json` (`spec-v1.0.0`).
 
 ## [Unreleased]
 
+### Documentation
+- Full `judging-rush` run of 1.1.2: control 154.5 requests/s, p95 1.62 s; hexagonal 202.6 requests/s, p95 1.16 s (`evidence/2027-01-01/`).
+
 ## [1.1.2] — 2026-12-30
 
 ### Fixed
